@@ -17,6 +17,7 @@ export const ROUTES = {
   inventoryLabels: '/inventory/labels',
   inventoryStock: '/inventory/stock',
   inventoryCategories: '/inventory/categories',
+  inventoryCompanies: '/inventory/companies',
   inventoryCatalog: '/inventory/catalog',
   auditLogs: '/audit-logs',
   unauthorized: '/unauthorized',

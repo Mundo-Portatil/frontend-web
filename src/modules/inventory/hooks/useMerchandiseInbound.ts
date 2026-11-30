@@ -5,6 +5,8 @@ import { asAppError } from '../../../services/api/errors';
 import { listActiveLocations } from '../../foundation/locations/services/locationService';
 import type { Location } from '../../foundation/locations/models';
 import { listCategories } from '../services/categoryService';
+import { listCompanies } from '../../foundation/companies/services/companyService';
+import type { Company } from '../../foundation/companies/models';
 import { createCatalogItem } from '../services/catalogService';
 import { validateSerials } from '../services/hardwareItemService';
 import { receiveInventory } from '../services/inventoryInboundService';
@@ -17,7 +19,8 @@ export interface IntakeReview {
   model: IntakeModel;
   warehouse: Location;
   quantity: number;
-  serials: string[];
+  serialEntries: { serialNumber: string; color?: string; companyId: string }[];
+  allocations: { companyId: string; quantity: number }[];
 }
 export type IntakeResult = UnifiedInboundResult;
 
@@ -39,13 +42,15 @@ export function intakeModelData(model: IntakeModel) {
 
 export function useMerchandiseInbound() {
   const [categories, setCategories] = useState<Category[]>([]);
+  const [companies, setCompanies] = useState<Company[]>([]);
   const [warehouse, setWarehouse] = useState<Location | null>(null);
   const [loading, setLoading] = useState(true);
   const [referenceError, setReferenceError] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
   const [model, setModelState] = useState<IntakeModel | null>(null);
   const [quantity, setQuantity] = useState('1');
-  const [serialText, setSerialText] = useState('');
+  const [serialEntries, setSerialEntries] = useState<{ serialNumber: string; color: string; companyId: string }[]>([]);
+  const [allocations, setAllocations] = useState<{ companyId: string; quantity: string }[]>([{ companyId: '', quantity: '1' }]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [review, setReview] = useState<IntakeReview | null>(null);
@@ -67,10 +72,11 @@ export function useMerchandiseInbound() {
     setLoading(true);
     setReferenceError(null);
     setWarehouse(null);
-    void Promise.all([listActiveLocations(), listCategories({ active: true })])
-      .then(([locations, groups]) => {
+    void Promise.all([listActiveLocations(), listCategories({ active: true }), listCompanies({ active: true })])
+      .then(([locations, groups, activeCompanies]) => {
         if (!current) return;
         setCategories(groups);
+        setCompanies(activeCompanies);
         setWarehouse(resolveCentralWarehouse(locations));
       })
       .catch((failure: unknown) => {
@@ -85,7 +91,7 @@ export function useMerchandiseInbound() {
     const sameNewDraft = next?.kind === 'new' && model?.kind === 'new'
       && (next.input.isSerialized !== false) === (model.input.isSerialized !== false);
     setModelState(next);
-    if (!sameNewDraft) setSerialText('');
+    if (!sameNewDraft) setSerialEntries([]);
     setReview(null);
     setError(null);
   }
@@ -103,17 +109,25 @@ export function useMerchandiseInbound() {
       const product = intakeModelData(model);
       if (product.isSecondHand && product.isSerialized === false) throw new Error('Los productos de segunda mano deben registrarse una por una, con serie o código. Selecciona un modelo con control individual.');
       if (model.kind === 'existing' && !model.item.active) throw new Error('Selecciona un modelo activo.');
-      const count = Number(quantity);
-      if (!quantity.trim() || !Number.isSafeInteger(count) || count < 1) throw new Error('Indica una cantidad entera mayor que cero.');
-      const serials = product.isSerialized === false ? [] : serialText.split(/[\r\n,]+/).map((value) => value.trim().toUpperCase()).filter(Boolean);
-      if (product.isSerialized !== false && serials.length !== count) throw new Error('Ingresa una serie por cada unidad recibida.');
+      const isSerialized = product.isSerialized !== false;
+      const parsedAllocations = isSerialized ? [] : allocations.map((row) => ({ companyId: row.companyId, quantity: Number(row.quantity) }));
+      if (!isSerialized && (parsedAllocations.length === 0 || parsedAllocations.some((row, index) => !allocations[index].quantity.trim() || !Number.isSafeInteger(row.quantity) || row.quantity < 1))) throw new Error('Indica una cantidad entera mayor que cero para cada empresa.');
+      const count = isSerialized ? Number(quantity) : parsedAllocations.reduce((sum, row) => sum + row.quantity, 0);
+      if (!Number.isSafeInteger(count) || count < 1) throw new Error('Indica una cantidad entera mayor que cero.');
+      if (isSerialized && (!quantity.trim() || serialEntries.length < count)) throw new Error('Ingresa una serie por cada unidad recibida.');
+      const entries = isSerialized ? serialEntries.slice(0, count).map((entry) => ({ serialNumber: entry.serialNumber.trim().toUpperCase(), color: entry.color.trim(), companyId: entry.companyId })) : [];
+      const serials = entries.map((entry) => entry.serialNumber);
+      if (entries.some((entry) => !entry.serialNumber)) throw new Error('Completa la serie de cada unidad.');
+      if (entries.some((entry) => !entry.companyId || !companies.some((company) => company.id === entry.companyId))) throw new Error('Selecciona una empresa activa para cada serie.');
+      if (parsedAllocations.some((row) => !row.companyId || !companies.some((company) => company.id === row.companyId))) throw new Error('Selecciona una empresa activa para cada cantidad.');
+      if (new Set(parsedAllocations.map((row) => row.companyId)).size !== parsedAllocations.length) throw new Error('Cada empresa debe aparecer una sola vez. Suma sus cantidades en una fila.');
       if (new Set(serials).size !== serials.length) throw new Error('Hay números de serie repetidos en este ingreso.');
       if (serials.length) {
         const validation = await validateSerials(serials);
         if (!validation.allValid) throw new Error(`Series ya registradas: ${validation.existingSerials.join(', ')}`);
       }
       if (!mounted.current || getAccessToken() !== token || useAuthStore.getState().user?.id !== accountId || !canReceive()) return;
-      setReview({ model, warehouse, quantity: count, serials });
+      setReview({ model, warehouse, quantity: count, serialEntries: entries, allocations: parsedAllocations });
     } catch (failure) {
       if (mounted.current && getAccessToken() === token && useAuthStore.getState().user?.id === accountId) setError(failure instanceof Error ? failure.message : asAppError(failure).message);
     } finally {
@@ -144,12 +158,9 @@ export function useMerchandiseInbound() {
       }
       if (!currentSession()) return;
       writeStarted = true;
-      const saved = await receiveInventory({ items: [{
-        catalogId: product.id,
-        quantity: review.quantity,
-        hasSerialNumbers: product.isSerialized,
-        ...(product.isSerialized ? { serialNumbers: review.serials } : {}),
-      }] });
+      const saved = await receiveInventory({ items: product.isSerialized
+        ? [{ catalogId: product.id, quantity: review.quantity, hasSerialNumbers: true, serialEntries: review.serialEntries.map((entry) => ({ serialNumber: entry.serialNumber, companyId: entry.companyId, ...(entry.color ? { color: entry.color } : {}) })) }]
+        : review.allocations.map((row) => ({ catalogId: product.id, quantity: row.quantity, hasSerialNumbers: false, companyId: row.companyId })) });
       if (!currentSession()) return;
       setResult(saved);
       setReview(null);
@@ -174,9 +185,9 @@ export function useMerchandiseInbound() {
   function reset() {
     if (operationPending.current || uncertain) return;
     createdModelRef.current = null;
-    setCreatedModel(null); setModelState(null); setQuantity('1'); setSerialText('');
+    setCreatedModel(null); setModelState(null); setQuantity('1'); setSerialEntries([]); setAllocations([{ companyId: '', quantity: '1' }]);
     setError(null); setReview(null); setResult(null);
   }
 
-  return { categories, warehouse, loading, referenceError, reloadReferences: () => setRevision((value) => value + 1), model, setModel, quantity, setQuantity, serialText, setSerialText, busy, error, review, prepare, confirm, editReview, createdModel, result, uncertain, reset };
+  return { categories, companies, warehouse, loading, referenceError, reloadReferences: () => setRevision((value) => value + 1), model, setModel, quantity, setQuantity, serialEntries, setSerialEntries, allocations, setAllocations, busy, error, review, prepare, confirm, editReview, createdModel, result, uncertain, reset };
 }

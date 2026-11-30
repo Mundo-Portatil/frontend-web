@@ -7,16 +7,17 @@ import { getLocationStockCount, getTotalStockCount, type CatalogDetail } from '.
 import { getCatalogDetail } from '../services/catalogService';
 import { CatalogUnitsPanel } from './CatalogUnitsPanel';
 
-export function CatalogDetailPanel({ id, onClose }: { id: string; onClose: () => void }) {
-  const [detail, setDetail] = useState<CatalogDetail | null>(null);
+export function CatalogDetailPanel({ id, onClose, initialDetail }: { id: string; onClose: () => void; initialDetail?: CatalogDetail }) {
+  const [detail, setDetail] = useState<CatalogDetail | null>(initialDetail?.item.id === id ? initialDetail : null);
   const [error, setError] = useState<AppError | null>(null);
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setDetail(null);
+    setDetail(initialDetail?.item.id === id && revision === 0 ? initialDetail : null);
     setError(null);
+    if (initialDetail?.item.id === id && revision === 0) return () => controller.abort();
     void getCatalogDetail(id, controller.signal)
       .then((data) => {
         if (!controller.signal.aborted) setDetail(data);
@@ -25,7 +26,7 @@ export function CatalogDetailPanel({ id, onClose }: { id: string; onClose: () =>
         if (!controller.signal.aborted) setError(asAppError(reason));
       });
     return () => controller.abort();
-  }, [id, revision]);
+  }, [id, revision, initialDetail]);
 
   const technicalFields = detail ? [
     ['Procesador', detail.item.processor],

@@ -1,3 +1,5 @@
+import { useAuthStore } from '../../../stores/authStore';
+import { StatusIndicator } from '../../../components/status/StatusIndicator';
 import { useEffect, useRef, useState } from 'react';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { ErrorState } from '../../../components/feedback/ErrorState';
@@ -13,12 +15,12 @@ import { listLocations } from '../../foundation/locations/services/locationServi
 import type { Location } from '../../foundation/locations/models';
 import { listCategories } from '../services/categoryService';
 import type { Category } from '../models';
-import type { QuantityStock, QuantityStockQuery } from '../quantityModels';
+import type { QuantityStockQuery } from '../quantityModels';
 import { useQuantityStock } from '../hooks/useQuantityStock';
 import { CatalogProductPicker } from '../components/CatalogProductPicker';
 import { listHardwareUnits } from '../services/hardwareReadService';
 import { getCatalogDetail } from '../services/catalogService';
-import type { HardwareItem } from '../hardwareModels';
+import type { HardwareListResult } from '../hardwareReadModels';
 import type { CatalogItem } from '../catalogModels';
 
 interface UnifiedStockRow {
@@ -30,14 +32,14 @@ interface UnifiedStockRow {
   catalogSku?: string;
   locationId: string;
   locationName?: string;
-  controlType: 'serial' | 'quantity';
+  controlType?: 'serial' | 'quantity';
   quantity: number;
   costPrice: number | null;
   salePrice: number | null;
   minStockThreshold?: number;
   isLowStock?: boolean;
   updatedAt: string;
-  matchingUnits?: HardwareItem[];
+
 }
 
 export function QuantityStockPage() {
@@ -54,16 +56,19 @@ export function QuantityStockPage() {
   // Additional filters for unified stock
   const [controlType, setControlType] = useState<'ALL' | 'SERIAL' | 'QUANTITY'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
-  const [hardwareItems, setHardwareItems] = useState<HardwareItem[]>([]);
-  const [hardwareLoading, setHardwareLoading] = useState(false);
-  const [hardwareError, setHardwareError] = useState<AppError | null>(null);
-  const [hardwareRevision, setHardwareRevision] = useState(0);
-
   // Serial units modal state
   const [activeUnitsRow, setActiveUnitsRow] = useState<UnifiedStockRow | null>(null);
   const unitsCloseButtonRef = useRef<HTMLButtonElement>(null);
 
   // Catalog item lookup cache for serialized products to resolve brand/model/sku/price
+  const catalogCacheRef = useRef<Record<string, CatalogItem>>({});
+  const [unitsPage, setUnitsPage] = useState(1);
+  const [unitsResult, setUnitsResult] = useState<HardwareListResult | null>(null);
+  const [unitsError, setUnitsError] = useState<AppError | null>(null);
+  const identity = useAuthStore(state => `${state.user?.id}/${state.user?.role}/${state.user?.locationId}`);
+  const catalogOwner = useRef(identity);
+  const [catalogRevision, setCatalogRevision] = useState(0);
+  const [catalogFailures, setCatalogFailures] = useState<Record<string, boolean>>({});
   const [catalogCache, setCatalogCache] = useState<Record<string, CatalogItem>>({});
 
   useEffect(() => {
@@ -89,78 +94,44 @@ export function QuantityStockPage() {
     };
   }, [referenceRevision]);
 
-  // Load hardware items when controlType is ALL or SERIAL
+  // Read official model/location balances; individual units are queried only on demand.
   useEffect(() => {
-    if (controlType === 'QUANTITY') {
-      setHardwareItems([]);
-      setHardwareLoading(false);
-      return;
+    const controller = new AbortController();
+    if (catalogOwner.current !== identity) {
+      catalogOwner.current = identity;
+      catalogCacheRef.current = {};
+      setCatalogCache({}); setCatalogFailures({});
     }
-    const controller = new AbortController();
-    setHardwareLoading(true);
-    setHardwareError(null);
-    void listHardwareUnits(
-      {
-        locationId: query.locationId,
-        categoryId: query.categoryId,
-        catalogItemId: query.catalogItemId,
-        search: searchQuery.trim() || undefined,
-        status: 'EN_STOCK',
-        onlyParents: true,
-        page: 1,
-        limit: 1000,
-      },
-      controller.signal,
-    )
-      .then((res) => {
-        if (!controller.signal.aborted) {
-          setHardwareItems(res.items);
-        }
-      })
-      .catch((err: unknown) => {
-        if (!controller.signal.aborted) {
-          setHardwareError(asAppError(err));
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setHardwareLoading(false);
-        }
-      });
-    return () => controller.abort();
-  }, [controlType, query.locationId, query.categoryId, query.catalogItemId, searchQuery, hardwareRevision]);
-
-  // Fetch catalog details for unique serialized catalogIds not yet in catalogCache
-  useEffect(() => {
-    if (!hardwareItems.length) return;
-    const controller = new AbortController();
-    const neededIds = [
-      ...new Set(
-        hardwareItems
-          .map((item) => item.catalogId)
-          .filter((id) => id && !catalogCache[id]),
-      ),
-    ];
-    if (!neededIds.length) return;
-
+    const ids = [...new Set(data.items.map(item => item.catalogId))].filter(id => !catalogCacheRef.current[id]);
     let next = 0;
     async function worker() {
-      while (!controller.signal.aborted && next < neededIds.length) {
-        const id = neededIds[next++];
+      while (!controller.signal.aborted && next < ids.length) {
+        const id = ids[next++];
         try {
           const detail = await getCatalogDetail(id, controller.signal);
           if (!controller.signal.aborted && detail?.item) {
-            setCatalogCache((prev) => ({ ...prev, [id]: detail.item }));
+            catalogCacheRef.current = { ...catalogCacheRef.current, [id]: detail.item };
+            setCatalogCache(catalogCacheRef.current);
           }
         } catch {
-          // Keep best effort
+          if (!controller.signal.aborted) setCatalogFailures(current => ({ ...current, [id]: true }));
         }
       }
     }
-
-    void Promise.all(Array.from({ length: Math.min(4, neededIds.length) }, () => worker()));
+    void Promise.all(Array.from({ length: Math.min(4, ids.length) }, () => worker()));
     return () => controller.abort();
-  }, [hardwareItems, catalogCache]);
+  }, [data.items, identity, catalogRevision]);
+
+  useEffect(() => {
+    if (!activeUnitsRow) return;
+    const controller = new AbortController();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setUnitsResult(null); setUnitsError(null);
+    void listHardwareUnits({ catalogItemId: activeUnitsRow.catalogId, locationId: activeUnitsRow.locationId, status: 'EN_STOCK', onlyParents: true, page: unitsPage, limit: 50 }, controller.signal)
+      .then(result => { if (!controller.signal.aborted) setUnitsResult(result); })
+      .catch(error => { if (!controller.signal.aborted) setUnitsError(asAppError(error)); });
+    return () => controller.abort();
+  }, [activeUnitsRow, unitsPage]);
 
   // Accessibility: focus close button when modal opens
   useEffect(() => {
@@ -184,89 +155,27 @@ export function QuantityStockPage() {
 
   function reloadAll() {
     reloadQuantity();
-    setHardwareRevision((v) => v + 1);
+    catalogCacheRef.current = {};
+    setCatalogCache({}); setCatalogFailures({});
   }
 
-  // Aggregate hardware items by catalogId and locationId
-  const serializedRows: UnifiedStockRow[] = [];
-  if (controlType !== 'QUANTITY') {
-    const map = new Map<string, { items: HardwareItem[]; catalogId: string; locationId: string }>();
-    for (const item of hardwareItems) {
-      const key = `${item.catalogId}_${item.locationId}`;
-      let group = map.get(key);
-      if (!group) {
-        group = { items: [], catalogId: item.catalogId, locationId: item.locationId };
-        map.set(key, group);
-      }
-      group.items.push(item);
-    }
+  const allRows: UnifiedStockRow[] = data.items.map<UnifiedStockRow>(item => ({
+    ...item,
+    catalogBrand: item.catalogBrand ?? catalogCache[item.catalogId]?.brand,
+    catalogModel: item.catalogModel ?? catalogCache[item.catalogId]?.model,
+    catalogSku: item.catalogSku ?? catalogCache[item.catalogId]?.sku,
+    controlType: catalogCache[item.catalogId] ? (catalogCache[item.catalogId].isSerialized ? 'serial' : 'quantity') : undefined,
+  })).filter(item => (controlType === 'ALL' || item.controlType === (controlType === 'SERIAL' ? 'serial' : 'quantity'))
+    && (!searchQuery.trim() || [item.catalogBrand, item.catalogModel, item.catalogName, item.catalogSku].filter(Boolean).join(' ').toLocaleLowerCase().includes(searchQuery.trim().toLocaleLowerCase())));
 
-    for (const [key, group] of map.entries()) {
-      const first = group.items[0];
-      const locName = locations.find((l) => l.id === group.locationId)?.name ?? first.locationName ?? 'Ubicación no disponible';
-      const cat = catalogCache[group.catalogId];
-
-      const catalogBrand = cat?.brand ?? undefined;
-      const catalogModel = cat?.model ?? undefined;
-      const catalogName = cat?.name ?? first.catalogName ?? undefined;
-      const catalogSku = cat?.sku ?? first.catalogSku ?? undefined;
-
-      // Price: if individual units have different non-null salePrices, or from basePrice
-      const prices = group.items.map((i) => i.salePrice).filter((p): p is number => p !== null && p !== undefined);
-      const uniquePrices = [...new Set(prices)];
-      const resolvedSalePrice = uniquePrices.length === 1 ? uniquePrices[0] : uniquePrices.length > 1 ? null : cat?.basePrice ?? null;
-
-      serializedRows.push({
-        id: `serial_${key}`,
-        catalogId: group.catalogId,
-        catalogBrand,
-        catalogModel,
-        catalogName,
-        catalogSku,
-        locationId: group.locationId,
-        locationName: locName,
-        controlType: 'serial',
-        quantity: group.items.length,
-        costPrice: first.costPrice,
-        salePrice: resolvedSalePrice,
-        updatedAt: first.updatedAt || first.createdAt,
-        matchingUnits: group.items,
-      });
-    }
+  const metadataNeededForFilters = (controlType !== 'ALL' || Boolean(searchQuery.trim()))
+    && data.items.some(item => !catalogCache[item.catalogId]);
+  const metadataFailedForFilters = metadataNeededForFilters
+    && data.items.some(item => !catalogCache[item.catalogId] && catalogFailures[item.catalogId]);
+  function retryMetadata() {
+    setCatalogFailures({});
+    setCatalogRevision(value => value + 1);
   }
-
-  // Filter quantity items if controlType is SERIAL or text search is applied
-  let quantityItems: QuantityStock[] = controlType === 'SERIAL' ? [] : data.items;
-  if (searchQuery.trim()) {
-    const q = searchQuery.trim().toLowerCase();
-    quantityItems = quantityItems.filter(
-      (item) =>
-        (item.catalogBrand && item.catalogBrand.toLowerCase().includes(q)) ||
-        (item.catalogModel && item.catalogModel.toLowerCase().includes(q)) ||
-        (item.catalogName && item.catalogName.toLowerCase().includes(q)) ||
-        (item.catalogSku && item.catalogSku.toLowerCase().includes(q)),
-    );
-  }
-
-  const quantityRows: UnifiedStockRow[] = quantityItems.map((item) => ({
-    id: `qty_${item.id}`,
-    catalogId: item.catalogId,
-    catalogBrand: item.catalogBrand,
-    catalogModel: item.catalogModel,
-    catalogName: item.catalogName,
-    catalogSku: item.catalogSku,
-    locationId: item.locationId,
-    locationName: item.locationName,
-    controlType: 'quantity',
-    quantity: item.quantity,
-    costPrice: item.costPrice,
-    salePrice: item.salePrice,
-    minStockThreshold: item.minStockThreshold,
-    isLowStock: item.isLowStock,
-    updatedAt: item.updatedAt,
-  }));
-
-  const allRows: UnifiedStockRow[] = [...serializedRows, ...quantityRows];
 
   const secondaryFilterCount =
     Number(Boolean(query.categoryId)) +
@@ -285,8 +194,8 @@ export function QuantityStockPage() {
       query.limit !== 50,
   );
 
-  const loading = quantityLoading || hardwareLoading;
-  const error = quantityError || hardwareError;
+  const loading = quantityLoading;
+  const error = quantityError;
 
   return (
     <section className="space-y-6">
@@ -346,7 +255,7 @@ export function QuantityStockPage() {
           </summary>
           <div className="mt-3 grid min-w-0 items-end gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="min-w-0">
-              <label htmlFor="stock-control-type" className={LABEL_CLASS}>Tipo de control</label>
+              <label htmlFor="stock-control-type" className={LABEL_CLASS}>Tipo de control (esta página)</label>
               <select
                 id="stock-control-type"
                 value={controlType}
@@ -359,11 +268,11 @@ export function QuantityStockPage() {
               </select>
             </div>
             <div className="min-w-0">
-              <label htmlFor="stock-search" className={LABEL_CLASS}>Búsqueda (marca, modelo, serie)</label>
+              <label htmlFor="stock-search" className={LABEL_CLASS}>Buscar en esta página (marca, modelo o código)</label>
               <input
                 id="stock-search"
                 type="text"
-                placeholder="Buscar por texto o serie…"
+                placeholder="Marca, modelo o código…"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className={TEXT_INPUT_CLASS}
@@ -428,7 +337,11 @@ export function QuantityStockPage() {
         <LoadingState message="Cargando existencias…" />
       ) : (
         <>
-          {!allRows.length ? (
+          {metadataNeededForFilters && <div role="status" className="flex flex-wrap items-center gap-2 text-sm text-slate-600">
+            <span>{metadataFailedForFilters ? 'No se pudieron comprobar todas las coincidencias.' : 'Comprobando coincidencias…'}</span>
+            {metadataFailedForFilters && <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={retryMetadata}>Reintentar detalles</button>}
+          </div>}
+          {!allRows.length && metadataNeededForFilters ? null : !allRows.length ? (
             <div className="space-y-2">
               <EmptyState message="No hay existencias para estos filtros." />
               <p className="text-sm text-slate-600">
@@ -472,15 +385,7 @@ export function QuantityStockPage() {
                           </div>
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap">
-                          <span
-                            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                              item.controlType === 'serial'
-                                ? 'bg-slate-100 text-slate-700'
-                                : 'bg-slate-100 text-slate-700'
-                            }`}
-                          >
-                            {item.controlType === 'serial' ? 'Por serie' : 'Por cantidad'}
-                          </span>
+                          <StatusIndicator>{item.controlType ? (item.controlType === 'serial' ? 'Por serie' : 'Por cantidad') : catalogFailures[item.catalogId] ? 'No disponible' : 'Consultando…'}</StatusIndicator>
                         </td>
                         <td className="px-4 py-3 text-slate-700 whitespace-nowrap">
                           {item.locationName ?? 'Ubicación no disponible'}
@@ -496,7 +401,7 @@ export function QuantityStockPage() {
                             <button
                               type="button"
                               className={SECONDARY_BUTTON_CLASS}
-                              onClick={() => setActiveUnitsRow(item)}
+                              onClick={() => { setUnitsPage(1); setActiveUnitsRow(item); }}
                               aria-haspopup="dialog"
                             >
                               Ver unidades
@@ -553,12 +458,13 @@ export function QuantityStockPage() {
 
                 <div className="flex-1 overflow-y-auto p-5">
                   <div className="mb-3 flex items-center justify-between text-xs text-slate-500">
-                    <span>Total de unidades: <strong className="text-slate-800">{activeUnitsRow.matchingUnits?.length ?? 0}</strong></span>
+                    <span>Total de unidades: <strong className="text-slate-800">{unitsResult?.total ?? 'Consultando…'}</strong></span>
                     <span>Ubicación: <strong className="text-slate-800">{activeUnitsRow.locationName}</strong></span>
                   </div>
 
+                  {unitsError ? <ErrorState error={unitsError} /> : !unitsResult ? <LoadingState message="Cargando unidades…" /> : null}
                   <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
-                    {(activeUnitsRow.matchingUnits ?? []).map((unit, index) => (
+                    {(unitsResult?.items ?? []).map((unit, index) => (
                       <li key={unit.id} className="flex items-center justify-between px-3 py-2 text-sm hover:bg-slate-50">
                         <div className="flex items-center gap-2">
                           <span className="text-xs text-slate-400 font-mono w-6">{index + 1}.</span>
@@ -568,15 +474,14 @@ export function QuantityStockPage() {
                           {unit.salePrice !== null && unit.salePrice !== undefined && (
                             <span className="tabular-nums">Precio: {unit.salePrice}</span>
                           )}
-                          <span className="inline-flex rounded-full bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700 ring-1 ring-emerald-600/20">
-                            En stock
-                          </span>
+                          <StatusIndicator tone="success">En stock</StatusIndicator>
                         </div>
                       </li>
                     ))}
                   </ul>
                 </div>
 
+                <div className="flex justify-between gap-2 px-5 py-2"><button className={SECONDARY_BUTTON_CLASS} disabled={!unitsResult || unitsPage <= 1} onClick={() => setUnitsPage(page => page - 1)}>Unidades anteriores</button><button className={SECONDARY_BUTTON_CLASS} disabled={!unitsResult || unitsPage * unitsResult.limit >= unitsResult.total} onClick={() => setUnitsPage(page => page + 1)}>Más unidades</button></div>
                 <footer className="flex justify-end border-t border-slate-200 bg-slate-50 px-5 py-3">
                   <button
                     type="button"
@@ -594,7 +499,7 @@ export function QuantityStockPage() {
             className="flex flex-wrap items-center justify-between gap-3"
           >
             <p className="text-sm text-slate-600">
-              Página {data.page} · {data.total + serializedRows.length} registros
+              Página {data.page} · {data.total} registros en total{(controlType !== 'ALL' || searchQuery.trim()) ? ` · ${allRows.length} coincidencias${metadataNeededForFilters ? ' comprobadas' : ''} en esta página` : ''}
             </p>
             <div className="flex gap-2">
               <button

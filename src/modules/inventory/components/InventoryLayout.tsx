@@ -15,6 +15,11 @@ const PRODUCTS: InventoryArea = {
     { to: ROUTES.inventoryStock, label: 'Existencias por ubicación' },
   ],
 };
+const BILLING_COMPANIES: InventoryArea = {
+  label: 'Empresas de facturación',
+  description: 'Administra las empresas asociadas a la mercancía y a la emisión de comprobantes.',
+  links: [],
+};
 const INBOUND: InventoryArea = {
   label: 'Ingreso de mercancía',
   description: 'Registra mercancía y administra sus unidades.',
@@ -32,8 +37,9 @@ const LABELS: InventoryArea = {
 /** The route determines its area, including direct links and browser history. */
 export function InventoryLayout() {
   const path = useLocation().pathname.replace(/\/+$/, '');
-  const area = path === ROUTES.inventoryCatalog || path === ROUTES.inventoryCategories ? PRODUCTS
-    : path === ROUTES.inventoryInbound || path === ROUTES.inventoryAdjustments ? INBOUND
+  const area = path === ROUTES.inventoryCompanies ? BILLING_COMPANIES
+    : path === ROUTES.inventoryCatalog || path === ROUTES.inventoryCategories ? PRODUCTS
+      : path === ROUTES.inventoryInbound || path === ROUTES.inventoryAdjustments ? INBOUND
       : path === ROUTES.inventoryLabels ? LABELS : PRODUCTS;
   return (
     <section className="mx-auto w-full max-w-6xl">

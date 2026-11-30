@@ -6,6 +6,9 @@ export interface QuantityStock {
   catalogBrand?: string;
   catalogModel?: string;
   catalogSku?: string;
+  companyId?: string;
+  companyName?: string;
+  companyRuc?: string;
   locationId: string;
   locationName?: string;
   quantity: number;
@@ -16,6 +19,6 @@ export interface QuantityStock {
   updatedAt: string;
 }
 export interface QuantityStockPageResult { items: QuantityStock[]; total: number; page: number; limit: number }
-export interface QuantityStockQuery { locationId?: string; categoryId?: string; catalogItemId?: string; lowStock?: boolean; page?: number; limit?: number }
+export interface QuantityStockQuery { locationId?: string; companyId?: string; categoryId?: string; catalogItemId?: string; lowStock?: boolean; page?: number; limit?: number }
 export interface InboundQuantityStockInput { catalogId: string; locationId: string; quantity: number; costPrice?: number; salePrice?: number }
 export interface AdjustQuantityStockInput { catalogId: string; locationId: string; newQuantity: number; reason: string }

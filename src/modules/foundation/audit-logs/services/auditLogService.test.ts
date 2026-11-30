@@ -58,4 +58,21 @@ describe('auditLogService', () => {
       params: { page: 2, limit: 10 },
     });
   });
+
+  it('forwards the date range and the contract action exclusion', async () => {
+    vi.mocked(apiClient.get).mockResolvedValueOnce({ data: { items: [], total: 0, page: 1, limit: 20 } });
+
+    await listAuditLogs({ startDate: ' 2026-11-01 ', endDate: '2026-11-30', excludeAction: ' LOGIN ' });
+
+    expect(apiClient.get).toHaveBeenCalledWith('/audit-logs', {
+      params: { startDate: '2026-11-01', endDate: '2026-11-30', excludeAction: 'LOGIN', page: 1, limit: 20 },
+    });
+  });
+});
+
+it('forwards cancellation without changing the backend query contract', async () => {
+  const controller = new AbortController();
+  vi.mocked(apiClient.get).mockResolvedValueOnce({ data: { items: [], total: 0, page: 1, limit: 20 } });
+  await listAuditLogs({ module: 'users' }, controller.signal);
+  expect(apiClient.get).toHaveBeenLastCalledWith('/audit-logs', { params: { module: 'users', page: 1, limit: 20 }, signal: controller.signal });
 });

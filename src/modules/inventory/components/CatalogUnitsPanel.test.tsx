@@ -8,7 +8,7 @@ import type { HardwareItem } from '../hardwareModels';
 
 vi.mock('../services/hardwareReadService', () => ({ getHardwareLifecycle: vi.fn(), listHardwareUnits: vi.fn() }));
 const places = [{ locationId: 'central', locationName: 'Almacén Central', locationType: 'ALMACEN_CENTRAL', serializedCount: 1, quantityCount: 0, totalAvailable: 1 }];
-const item: HardwareItem = { id: 'unit', catalogId: 'product', locationId: 'central', serialNumber: 'SN-123', status: 'EN_STOCK', parentChassisId: null, costPrice: null, salePrice: null, createdAt: '', updatedAt: '', components: [{ id: 'child', catalogId: 'ram', locationId: 'central', serialNumber: 'RAM-1', status: 'EN_STOCK', parentChassisId: 'unit', costPrice: null, salePrice: null, createdAt: '', updatedAt: '' }] };
+const item: HardwareItem = { id: 'unit', catalogId: 'product', locationId: 'central', serialNumber: 'SN-123', color: 'Plata', companyId: 'company-id', companyName: 'Mundo Portátil S.A.C.', companyRuc: '20601234567', status: 'EN_STOCK', parentChassisId: null, costPrice: null, salePrice: null, createdAt: '', updatedAt: '', components: [{ id: 'child', catalogId: 'ram', locationId: 'central', serialNumber: 'RAM-1', color: 'Negro', companyId: 'company-id', companyName: 'Importadora Tacna Tech S.A.C.', companyRuc: '20123456789', status: 'EN_STOCK', parentChassisId: 'unit', costPrice: null, salePrice: null, createdAt: '', updatedAt: '' }] };
 beforeEach(() => {
   vi.resetAllMocks();
   vi.mocked(listHardwareUnits).mockResolvedValue({ items: [item], total: 1, page: 1, limit: 50 });
@@ -26,6 +26,13 @@ it('loads units only after opening and preserves their series, location and comp
   await user.click(summary);
   expect(await screen.findByText('Serie: SN-123')).toBeInTheDocument();
   expect(screen.getByText('RAM-1 · En stock')).toBeInTheDocument();
+  expect(screen.getAllByText('Empresa de facturación')).toHaveLength(2);
+  expect(screen.getByText('Mundo Portátil S.A.C.')).toBeInTheDocument();
+  expect(screen.getByText('20601234567')).toBeInTheDocument();
+  expect(screen.getByText('Plata')).toBeInTheDocument();
+  expect(screen.getByText('Importadora Tacna Tech S.A.C.')).toBeInTheDocument();
+  expect(screen.getByText('20123456789')).toBeInTheDocument();
+  expect(screen.getByText('Negro')).toBeInTheDocument();
   expect(listHardwareUnits).toHaveBeenCalledWith({ catalogItemId: 'product', page: 1, limit: 50, status: 'EN_STOCK' }, expect.any(AbortSignal));
   expect(getHardwareLifecycle).not.toHaveBeenCalled();
   const historySummary = screen.getByText('Historial de SN-123');
@@ -41,6 +48,21 @@ it('loads units only after opening and preserves their series, location and comp
   await user.click(historySummary);
   expect(historyDetails).not.toHaveAttribute('open');
   expect(unitsDetails).toHaveAttribute('open');
+});
+
+it('shows a neutral color fallback and keeps serialized details from the list response', async () => {
+  vi.mocked(listHardwareUnits).mockResolvedValue({ items: [{ ...item, color: null, components: [] }], total: 1, page: 1, limit: 50 });
+  const user = userEvent.setup();
+  render(<CatalogUnitsPanel catalogId="product" locations={places} />);
+  await user.click(screen.getByText('Ver unidades'));
+  expect(await screen.findByText('Serie: SN-123')).toBeInTheDocument();
+  expect(screen.getByText('Sin especificar')).toBeInTheDocument();
+  expect(screen.getByText('Mundo Portátil S.A.C.')).toBeInTheDocument();
+  expect(screen.getByText('20601234567')).toBeInTheDocument();
+  expect(screen.getAllByText('Almacén Central')).toHaveLength(2);
+  expect(screen.getAllByText('En stock')).toHaveLength(2);
+  expect(listHardwareUnits).toHaveBeenCalledTimes(1);
+  expect(getHardwareLifecycle).not.toHaveBeenCalled();
 });
 
 it('uses server pagination and resets it when the location or status changes', async () => {

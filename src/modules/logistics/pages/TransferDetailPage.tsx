@@ -1,3 +1,4 @@
+import { StatusIndicator } from '../../../components/status/StatusIndicator';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useAuthStore } from '../../../stores/authStore';
@@ -82,9 +83,7 @@ export function TransferDetailPage() {
             <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
                 <h2 className="font-mono text-lg font-semibold text-slate-900">{detail.code}</h2>
-                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
-                  Completado
-                </span>
+                <StatusIndicator tone="success">Completado</StatusIndicator>
               </div>
               <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
                 <div>

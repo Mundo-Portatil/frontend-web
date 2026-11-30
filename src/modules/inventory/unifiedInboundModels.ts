@@ -4,6 +4,8 @@ export interface UnifiedInboundItemInput {
   quantity: number;
   hasSerialNumbers: boolean;
   serialNumbers?: string[];
+  serialEntries?: { serialNumber: string; color?: string; companyId: string }[];
+  companyId?: string;
   costPrice?: number;
   salePrice?: number;
 }

@@ -1,3 +1,4 @@
+import { StatusIndicator } from '../../../components/status/StatusIndicator';
 import { Link } from 'react-router-dom';
 import type { TransferDetail } from '../models';
 import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../../../utils/formStyles';
@@ -15,9 +16,7 @@ export function TransferReceipt({
       aria-label="Traslado registrado"
     >
       <div role="status" className="space-y-2">
-        <span className="inline-block rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
-          Completado
-        </span>
+        <StatusIndicator tone="success">Completado</StatusIndicator>
         <h1 className="text-xl font-bold text-slate-900">Traslado registrado</h1>
         <p className="font-mono text-base font-semibold text-emerald-800">{receipt.code}</p>
         <p className="text-sm font-medium text-slate-700">

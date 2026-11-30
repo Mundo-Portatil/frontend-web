@@ -18,6 +18,9 @@ export interface AuditLogPage {
 export interface AuditLogFilters {
   module?: string;
   userId?: string;
+  startDate?: string;
+  endDate?: string;
+  excludeAction?: string;
   page?: number;
   limit?: number;
 }

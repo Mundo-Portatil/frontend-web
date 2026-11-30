@@ -17,6 +17,9 @@ export function LabelPreviewDialog({ sheets, labels, returnFocus, onClose, onPri
   const dialog = useRef<HTMLElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState<string | null>(null);
+  const physicalSize = sheets[0]?.match(/width="([\d.]+)mm" height="([\d.]+)mm"/);
+  const displayWidth = physicalSize ? Math.round(Number(physicalSize[1]) * 4) : 248;
+  const displayHeight = physicalSize ? Math.round(Number(physicalSize[2]) * 4) : 116;
 
   useEffect(() => {
     const previousFocus = returnFocus?.current ?? document.activeElement as HTMLElement | null;
@@ -48,12 +51,12 @@ export function LabelPreviewDialog({ sheets, labels, returnFocus, onClose, onPri
     <div ref={overlay} className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-2 sm:p-5" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby="label-preview-title" className="flex max-h-[94dvh] w-full max-w-4xl flex-col overflow-hidden rounded-xl bg-white shadow-xl">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-5">
-          <div><h2 id="label-preview-title" className="text-lg font-semibold text-slate-900">Vista previa de etiquetas</h2><p className="text-sm text-slate-500">{labels.length} etiquetas · {sheets.length} {sheets.length === 1 ? 'hoja' : 'hojas'}</p></div>
+          <div><h2 id="label-preview-title" className="text-lg font-semibold text-slate-900">Vista previa de etiquetas</h2><p className="text-sm text-slate-500">{labels.length} etiquetas · {sheets.length} {sheets.length === 1 ? 'página' : 'páginas'}</p></div>
           <button ref={closeButton} type="button" className={SECONDARY_BUTTON_CLASS} onClick={onClose}>Cerrar vista previa</button>
         </header>
-        <div className="min-h-0 min-w-0 overflow-auto overscroll-contain bg-slate-100 p-3 sm:p-5" tabIndex={0} aria-label="Hojas de etiquetas">
+        <div className="min-h-0 min-w-0 overflow-auto overscroll-contain bg-slate-100 p-3 sm:p-5" tabIndex={0} aria-label="Etiquetas para imprimir">
           <ul className="sr-only" aria-label="Etiquetas incluidas">{labels.map((label, index) => <li key={index}>{label.title} · {label.barcodeValue}</li>)}</ul>
-          <div className="mx-auto w-full min-w-[42rem] max-w-2xl space-y-4">{sheets.map((sheet, index) => <img key={index} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(sheet)}`} alt={`Hoja ${index + 1} de etiquetas`} className="block h-auto w-full bg-white shadow-sm" />)}</div>
+          <div className="mx-auto flex w-full max-w-2xl flex-col items-center gap-4">{sheets.map((sheet, index) => <img key={index} src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(sheet)}`} alt={`Etiqueta ${index + 1}: ${labels[index]?.title ?? 'Producto'}, ${labels[index]?.barcodeValue ?? ''}`} width={displayWidth} height={displayHeight} className="block h-auto w-auto max-h-[60dvh] max-w-full bg-white shadow-sm" />)}</div>
         </div>
         <footer className="space-y-3 border-t border-slate-200 px-4 py-3 sm:px-5">
           {error && <Notification kind="error">{error}</Notification>}

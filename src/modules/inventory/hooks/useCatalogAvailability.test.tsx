@@ -114,3 +114,19 @@ it('refreshes the same product after the catalogue reloads and makes no requests
   await waitFor(() => expect(getAvailableQuantity(result.current.entries[item.id])).toBe(7));
   expect(getCatalogDetail).toHaveBeenCalledTimes(2);
 });
+
+it('retries only failed quantities, retaining confirmed balances for the same page', async () => {
+  const items = [item, { ...item, id: 'other' }];
+  vi.mocked(getCatalogDetail).mockImplementation(async id => {
+    if (id === 'other') throw new Error('Offline');
+    return detail(3);
+  });
+  const { result } = renderHook(() => useCatalogAvailability(items, true));
+  await waitFor(() => expect(result.current.entries.other?.status).toBe('error'));
+  expect(getAvailableQuantity(result.current.entries[item.id])).toBe(3);
+  vi.mocked(getCatalogDetail).mockResolvedValue({ ...detail(5), item: items[1] });
+  act(() => result.current.retry());
+  await waitFor(() => expect(result.current.entries.other?.status).toBe('ready'));
+  expect(getAvailableQuantity(result.current.entries[item.id])).toBe(3);
+  expect(getCatalogDetail).toHaveBeenCalledTimes(3);
+});

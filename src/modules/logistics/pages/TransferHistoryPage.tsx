@@ -1,3 +1,4 @@
+import { StatusIndicator } from '../../../components/status/StatusIndicator';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../../stores/authStore';
@@ -251,14 +252,10 @@ export function TransferHistoryPage() {
                               {row.toLocationName ?? 'Ubicación no disponible'}
                             </span>
                             {isIncoming && (
-                              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200">
-                                Recibido
-                              </span>
+                              <StatusIndicator tone="success">Recibido</StatusIndicator>
                             )}
                             {isOutgoing && (
-                              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-200">
-                                Devuelto
-                              </span>
+                              <StatusIndicator tone="neutral">Devuelto</StatusIndicator>
                             )}
                           </div>
                         </td>

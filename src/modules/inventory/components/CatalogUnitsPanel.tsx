@@ -22,6 +22,16 @@ const DISCLOSURE_CLASS = '-mx-2 w-auto cursor-pointer rounded px-2 text-sm font-
 const PANEL_DISCLOSURE_CLASS = 'w-full cursor-pointer text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500';
 type StockLocations = CatalogDetail['stockSummary'];
 
+function UnitOwnershipAndColor({ item }: { item: { color?: string | null; companyName?: string | null; companyRuc?: string | null } }) {
+  return (
+    <dl className="grid min-w-0 grid-cols-1 gap-x-4 gap-y-1 text-xs sm:grid-cols-3">
+      <div className="min-w-0"><dt className="text-slate-500">Color</dt><dd className="break-words font-medium text-slate-700">{item.color?.trim() || 'Sin especificar'}</dd></div>
+      <div className="min-w-0"><dt className="text-slate-500">Empresa de facturación</dt><dd className="break-words font-medium text-slate-700">{item.companyName?.trim() || 'No disponible'}</dd></div>
+      <div className="min-w-0"><dt className="text-slate-500">RUC</dt><dd className="break-all font-medium text-slate-700">{item.companyRuc?.trim() || 'No disponible'}</dd></div>
+    </dl>
+  );
+}
+
 /** Both queries are mounted on demand; opening a product never preloads all its units. */
 export function CatalogUnitsPanel({ catalogId, locations }: { catalogId: string; locations: StockLocations }) {
   const [open, setOpen] = useState(false);
@@ -69,8 +79,9 @@ function UnitsList({ catalogId, locations }: { catalogId: string; locations: Sto
                   <span className="text-xs text-slate-600">{STATUS_LABELS[item.status]}</span>
                 </div>
                 <p className="break-words text-sm text-slate-600">{locations.find((place) => place.locationId === item.locationId)?.locationName ?? 'Ubicación no disponible'}</p>
+                <UnitOwnershipAndColor item={item} />
                 {item.parentChassisId && <p className="text-xs text-slate-500">Componente asociado a un equipo.</p>}
-                {item.components?.length ? <div><p className="text-xs font-medium text-slate-600">Componentes del equipo</p><ul className="ml-3 list-inside list-disc text-sm text-slate-700">{item.components.map((child) => <li key={child.id} className="break-words">{child.serialNumber} · {STATUS_LABELS[child.status]}</li>)}</ul></div> : null}
+                {item.components?.length ? <div className="space-y-2"><p className="text-xs font-medium text-slate-600">Componentes del equipo</p><ul className="divide-y divide-slate-100 rounded-md border border-slate-100">{item.components.map((child) => <li key={child.id} className="min-w-0 space-y-2 p-2"><p className="break-words text-sm font-medium text-slate-700">{child.serialNumber} · {STATUS_LABELS[child.status]}</p><UnitOwnershipAndColor item={child} /></li>)}</ul></div> : null}
                 <UnitHistory id={item.id} serial={item.serialNumber} />
               </li>
             ))}
