@@ -107,3 +107,9 @@ it('displays serializedCount per location for serialized products even when back
   expect(within(puesto102Row).getByRole('cell', { name: '1' })).toBeInTheDocument();
   expect(within(puesto105Row).getByRole('cell', { name: '0' })).toBeInTheDocument();
 });
+
+it('reuses the confirmed page detail instead of requesting the same product again', async () => {
+  render(<CatalogDetailPanel id="product" initialDetail={detail} onClose={vi.fn()} />);
+  expect(screen.getByText('Stock total disponible: 3')).toBeInTheDocument();
+  expect(getCatalogDetail).not.toHaveBeenCalled();
+});

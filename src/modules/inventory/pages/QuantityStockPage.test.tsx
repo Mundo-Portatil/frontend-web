@@ -28,6 +28,7 @@ beforeEach(() => {
   vi.mocked(listCategories).mockResolvedValue([{ id: categoryId, name: 'Accesorios', description: null, active: true, createdAt: '' }]);
   vi.mocked(listCatalog).mockResolvedValue({ items: [{ id: productId, name: 'Mouse Logitech', sku: 'M170', isSerialized: false, active: true } as CatalogItem], page: 1, limit: 50, total: 1 });
   vi.mocked(listHardwareUnits).mockResolvedValue({ items: [], total: 0, page: 1, limit: 50 });
+  vi.mocked(getCatalogDetail).mockResolvedValue({ item: { id: productId, isSerialized: false } as CatalogItem, categoryName: '', stockSummary: [], totalStockOverall: 2 });
 });
 describe('QuantityStockPage', () => {
   it.each(['ADMIN', 'VENDEDOR', 'TECNICO'] as const)('allows %s to consult and limits mutations to admin', async (role) => {
@@ -102,7 +103,9 @@ it('shows both serialized products and quantity products grouped by location and
     createdAt: '2026-11-20T10:00:00Z',
     updatedAt: '2026-11-20T10:00:00Z',
   };
-  vi.mocked(listHardwareUnits).mockResolvedValue({ items: [serializedItem], total: 1, page: 1, limit: 50 });
+  vi.mocked(listHardwareUnits).mockResolvedValue({ items: [serializedItem], total: 51, page: 1, limit: 50 });
+  vi.mocked(service.listQuantityStock).mockResolvedValue({ items: [stock, { ...stock, id: 'serial-stock', catalogId: serializedItem.catalogId, catalogBrand: 'Lenovo', catalogModel: 'LOQ 15arp10', catalogSku: 'LEN-15', quantity: 1200 }], total: 2, page: 1, limit: 50 });
+  vi.mocked(getCatalogDetail).mockImplementation(async id => ({ item: { id, isSerialized: id === serializedItem.catalogId } as CatalogItem, categoryName: '', stockSummary: [], totalStockOverall: 1200 }));
   const user = userEvent.setup();
   render(<MemoryRouter><QuantityStockPage /></MemoryRouter>);
 
@@ -110,6 +113,9 @@ it('shows both serialized products and quantity products grouped by location and
   expect(await screen.findByText('Mouse Logitech')).toBeInTheDocument();
   expect(screen.getAllByText('Por cantidad').length).toBeGreaterThanOrEqual(1);
   expect(screen.getByText('Lenovo LOQ 15arp10')).toBeInTheDocument();
+  expect(screen.getByRole('cell', { name: '1200' })).toBeInTheDocument();
+  expect(listHardwareUnits).not.toHaveBeenCalled();
+  await screen.findByRole('button', { name: 'Ver unidades' });
   expect(screen.getAllByText('Por serie').length).toBeGreaterThanOrEqual(1);
 
   // Verify units action without quantity inside the button
@@ -117,7 +123,10 @@ it('shows both serialized products and quantity products grouped by location and
   expect(viewUnitsBtn).toBeInTheDocument();
   await user.click(viewUnitsBtn);
   expect(screen.getByRole('dialog', { name: 'Unidades disponibles' })).toBeInTheDocument();
-  expect(screen.getByText('SN-LENOVO-01')).toBeInTheDocument();
+  expect(await screen.findByText('SN-LENOVO-01')).toBeInTheDocument();
+  expect(getCatalogDetail).toHaveBeenCalledTimes(2);
+  await user.click(screen.getByRole('button', { name: 'Más unidades' }));
+  await waitFor(() => expect(listHardwareUnits).toHaveBeenLastCalledWith({ catalogItemId: serializedItem.catalogId, locationId: placeId, status: 'EN_STOCK', onlyParents: true, page: 2, limit: 50 }, expect.any(AbortSignal)));
 
   // Close modal
   await user.click(screen.getByRole('button', { name: 'Cerrar' }));
@@ -125,12 +134,12 @@ it('shows both serialized products and quantity products grouped by location and
 
   // Filter by control type: Por serie
   await user.click(screen.getByText('Más filtros'));
-  await user.selectOptions(screen.getByLabelText('Tipo de control'), 'SERIAL');
+  await user.selectOptions(screen.getByLabelText('Tipo de control (esta página)'), 'SERIAL');
   expect(screen.queryByText('Mouse Logitech')).not.toBeInTheDocument();
   expect(screen.getByText('Lenovo LOQ 15arp10')).toBeInTheDocument();
 
   // Filter by control type: Por cantidad
-  await user.selectOptions(screen.getByLabelText('Tipo de control'), 'QUANTITY');
+  await user.selectOptions(screen.getByLabelText('Tipo de control (esta página)'), 'QUANTITY');
   expect(screen.getByText('Mouse Logitech')).toBeInTheDocument();
   expect(screen.queryByText('Lenovo LOQ 15arp10')).not.toBeInTheDocument();
 });
@@ -175,10 +184,27 @@ it('correctly resolves real brand, model, SKU and price for serialized products 
     totalStockOverall: 1,
   });
 
+  vi.mocked(service.listQuantityStock).mockResolvedValue({ items: [{ ...stock, catalogId: catalogDetailItem.id, catalogBrand: undefined, catalogModel: undefined, catalogSku: undefined }], total: 1, page: 1, limit: 50 });
   render(<MemoryRouter><QuantityStockPage /></MemoryRouter>);
 
   // Should display the enriched brand/model and SKU subtitle, avoiding "—" in code
   expect(await screen.findByText('Lenovo LOQ ARP9')).toBeInTheDocument();
   expect(screen.getByText('Código: LOQ-ARP9')).toBeInTheDocument();
   expect(screen.queryByRole('cell', { name: /Producto/ })).not.toBeInTheDocument();
+});
+
+it('does not claim empty stock when metadata needed by a local filter fails and can retry it', async () => {
+  vi.mocked(getCatalogDetail).mockRejectedValueOnce(new Error('Offline')).mockResolvedValue({ item: { id: productId, isSerialized: true } as CatalogItem, categoryName: '', stockSummary: [], totalStockOverall: 2 });
+  const user = userEvent.setup();
+  render(<MemoryRouter><QuantityStockPage /></MemoryRouter>);
+  await screen.findByText('No disponible');
+  expect(screen.getByRole('cell', { name: '2' })).toBeInTheDocument();
+  await user.click(screen.getByText('Más filtros'));
+  await user.selectOptions(screen.getByLabelText('Tipo de control (esta página)'), 'SERIAL');
+  expect(screen.getByText('No se pudieron comprobar todas las coincidencias.')).toBeInTheDocument();
+  expect(screen.queryByText('No hay existencias para estos filtros.')).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Reintentar detalles' }));
+  expect(await screen.findByRole('cell', { name: '2' })).toBeInTheDocument();
+  expect(screen.queryByText('No se pudieron comprobar todas las coincidencias.')).not.toBeInTheDocument();
+  expect(getCatalogDetail).toHaveBeenCalledTimes(2);
 });

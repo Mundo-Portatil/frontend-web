@@ -123,7 +123,7 @@ export function CatalogPage({ mode = 'manage', searchUnits = false }: CatalogPag
       {message && <Notification kind="success">{message}</Notification>}
 
       {selectedId && (
-        <CatalogDetailPanel key={`${selectedId}-${detailRevision}`} id={selectedId} onClose={() => setSelectedId(null)} />
+        <CatalogDetailPanel key={`${selectedId}-${detailRevision}`} id={selectedId} initialDetail={availability.entries[selectedId]?.status === 'ready' ? availability.entries[selectedId].detail : undefined} onClose={() => setSelectedId(null)} />
       )}
 
       <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">

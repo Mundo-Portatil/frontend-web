@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { getLocationStockCount, getTotalStockCount, type CatalogDetail, type CatalogItem } from '../catalogModels';
 import { getCatalogDetail } from '../services/catalogService';
 
@@ -18,14 +18,21 @@ const EMPTY: Record<string, Availability> = {};
 export function useCatalogAvailability(items: readonly CatalogItem[], enabled: boolean, seed?: CatalogDetail) {
   const [revision, setRevision] = useState(0);
   const [snapshot, setSnapshot] = useState<{ items: readonly CatalogItem[]; entries: Record<string, Availability> }>({ items, entries: EMPTY });
+  const retained = useRef<{ items: readonly CatalogItem[]; entries: Record<string, Availability> }>({ items, entries: EMPTY });
   const retry = useCallback(() => setRevision((value) => value + 1), []);
 
   useEffect(() => {
     const controller = new AbortController();
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSnapshot({ items, entries: seed ? { [seed.item.id]: { status: 'ready', detail: seed } } : EMPTY });
+    // Retain only confirmed data from this exact result snapshot when retrying errors.
+    // A reload creates a new items array and must revalidate every stock balance.
+    const entries: Record<string, Availability> = enabled && retained.current.items === items
+      ? Object.fromEntries(Object.entries(retained.current.entries).filter(([, value]) => value.status === 'ready'))
+      : {};
+    if (seed) entries[seed.item.id] = { status: 'ready', detail: seed };
+    retained.current = { items, entries };
+    setSnapshot({ items, entries });
     if (!enabled || !items.length) return () => controller.abort();
-    const ids = [...new Set(items.map((item) => item.id))].filter((id) => id !== seed?.item.id);
+    const ids = [...new Set(items.map((item) => item.id))].filter((id) => !entries[id]);
     let next = 0;
     async function worker() {
       while (!controller.signal.aborted && next < ids.length) {
@@ -40,7 +47,9 @@ export function useCatalogAvailability(items: readonly CatalogItem[], enabled: b
           availability = { status: 'error' };
         }
         if (!controller.signal.aborted) {
-          setSnapshot((current) => ({ items, entries: { ...current.entries, [id]: availability } }));
+          const next = { items, entries: { ...retained.current.entries, [id]: availability } };
+          retained.current = next;
+          setSnapshot(next);
         }
       }
     }
