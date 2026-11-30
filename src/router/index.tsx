@@ -1,26 +1,29 @@
+import { lazy } from 'react';
+import { DeferredRoute } from './DeferredRoute';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { LoadingScreen } from '../components/feedback/LoadingScreen';
 import { AppLayout } from '../components/layout/AppLayout';
 import { LoginPage } from '../modules/foundation/auth/pages/LoginPage';
 import { UnauthorizedPage } from '../modules/foundation/auth/pages/UnauthorizedPage';
-import { AuditLogsPage } from '../modules/foundation/audit-logs/pages/AuditLogsPage';
-import { LocationsPage } from '../modules/foundation/locations/pages/LocationsPage';
-import { ProfilePage } from '../modules/foundation/users/pages/ProfilePage';
-import { UsersPage } from '../modules/foundation/users/pages/UsersPage';
-import { InventoryPage } from '../modules/inventory/pages/InventoryPage';
-import { MerchandiseInboundPage } from '../modules/inventory/pages/MerchandiseInboundPage';
-import { InventoryLabelsPage } from '../modules/inventory/pages/InventoryLabelsPage';
-import { QuantityAdjustmentPage } from '../modules/inventory/pages/QuantityAdjustmentPage';
-import { QuantityStockPage } from '../modules/inventory/pages/QuantityStockPage';
+const AuditLogsPage = lazy(() => import('../modules/foundation/audit-logs/pages/AuditLogsPage').then(module => ({ default: module.AuditLogsPage })));
+const LocationsPage = lazy(() => import('../modules/foundation/locations/pages/LocationsPage').then(module => ({ default: module.LocationsPage })));
+const ProfilePage = lazy(() => import('../modules/foundation/users/pages/ProfilePage').then(module => ({ default: module.ProfilePage })));
+const UsersPage = lazy(() => import('../modules/foundation/users/pages/UsersPage').then(module => ({ default: module.UsersPage })));
+const InventoryPage = lazy(() => import('../modules/inventory/pages/InventoryPage').then(module => ({ default: module.InventoryPage })));
+const MerchandiseInboundPage = lazy(() => import('../modules/inventory/pages/MerchandiseInboundPage').then(module => ({ default: module.MerchandiseInboundPage })));
+const InventoryLabelsPage = lazy(() => import('../modules/inventory/pages/InventoryLabelsPage').then(module => ({ default: module.InventoryLabelsPage })));
+const QuantityAdjustmentPage = lazy(() => import('../modules/inventory/pages/QuantityAdjustmentPage').then(module => ({ default: module.QuantityAdjustmentPage })));
+const QuantityStockPage = lazy(() => import('../modules/inventory/pages/QuantityStockPage').then(module => ({ default: module.QuantityStockPage })));
 import { InventoryLayout } from '../modules/inventory/components/InventoryLayout';
-import { CategoriesPage } from '../modules/inventory';
+const CategoriesPage = lazy(() => import('../modules/inventory/pages/CategoriesPage').then(module => ({ default: module.CategoriesPage })));
+const CompaniesPage = lazy(() => import('../modules/foundation/companies/pages/CompaniesPage').then(module => ({ default: module.CompaniesPage })));
 import { useAuthStore } from '../stores/authStore';
 import { ProtectedRoute } from './ProtectedRoute';
 import { RoleGuard } from './RoleGuard';
 import { ROUTES } from './routes';
-import { TransferHistoryPage } from '../modules/logistics/pages/TransferHistoryPage';
-import { TransferDetailPage } from '../modules/logistics/pages/TransferDetailPage';
-import { TransferCreatePage } from '../modules/logistics/pages/TransferCreatePage';
+const TransferHistoryPage = lazy(() => import('../modules/logistics/pages/TransferHistoryPage').then(module => ({ default: module.TransferHistoryPage })));
+const TransferDetailPage = lazy(() => import('../modules/logistics/pages/TransferDetailPage').then(module => ({ default: module.TransferDetailPage })));
+const TransferCreatePage = lazy(() => import('../modules/logistics/pages/TransferCreatePage').then(module => ({ default: module.TransferCreatePage })));
 import { TRANSFER_EXECUTOR_ROLES } from '../modules/logistics/permissions';
 
 /**
@@ -72,32 +75,33 @@ export function AppRouter() {
         <Route element={<AppLayout />}>
           <Route path={ROUTES.inventory} element={<InventoryLayout />}>
             <Route index element={<Navigate to={ROUTES.inventoryCatalog} replace />} />
-            <Route path="stock" element={<QuantityStockPage />} />
+            <Route path="stock" element={<DeferredRoute><QuantityStockPage /></DeferredRoute>} />
             <Route
               path="inbound"
               element={
                 <RoleGuard allowedRoles={['ADMIN', 'ENCARGADO_ALMACEN']}>
-                  <MerchandiseInboundPage />
+                  <DeferredRoute><MerchandiseInboundPage /></DeferredRoute>
                 </RoleGuard>
               }
             />
-            <Route path="components" element={<InventoryPage allowManagement />} />
-            <Route path="adjustments" element={<RoleGuard allowedRoles={['ADMIN', 'ENCARGADO_ALMACEN']}><QuantityAdjustmentPage /></RoleGuard>} />
-            <Route path="labels" element={<InventoryLabelsPage />} />
-            <Route path="catalog" element={<InventoryPage />} />
-            <Route path="categories" element={<CategoriesPage />} />
+            <Route path="components" element={<DeferredRoute><InventoryPage allowManagement /></DeferredRoute>} />
+            <Route path="adjustments" element={<RoleGuard allowedRoles={['ADMIN', 'ENCARGADO_ALMACEN']}><DeferredRoute><QuantityAdjustmentPage /></DeferredRoute></RoleGuard>} />
+            <Route path="labels" element={<DeferredRoute><InventoryLabelsPage /></DeferredRoute>} />
+            <Route path="catalog" element={<DeferredRoute><InventoryPage /></DeferredRoute>} />
+            <Route path="categories" element={<DeferredRoute><CategoriesPage /></DeferredRoute>} />
+            <Route path="companies" element={<DeferredRoute><CompaniesPage /></DeferredRoute>} />
           </Route>
-          <Route path={ROUTES.logistics} element={<TransferHistoryPage />} />
-          <Route path={ROUTES.logisticsNew} element={<RoleGuard allowedRoles={TRANSFER_EXECUTOR_ROLES}><TransferCreatePage /></RoleGuard>} />
-          <Route path={`${ROUTES.logistics}/:id`} element={<TransferDetailPage />} />
-          <Route path={ROUTES.profile} element={<ProfilePage />} />
-          <Route path={ROUTES.locations} element={<LocationsPage />} />
+          <Route path={ROUTES.logistics} element={<DeferredRoute><TransferHistoryPage /></DeferredRoute>} />
+          <Route path={ROUTES.logisticsNew} element={<RoleGuard allowedRoles={TRANSFER_EXECUTOR_ROLES}><DeferredRoute><TransferCreatePage /></DeferredRoute></RoleGuard>} />
+          <Route path={`${ROUTES.logistics}/:id`} element={<DeferredRoute><TransferDetailPage /></DeferredRoute>} />
+          <Route path={ROUTES.profile} element={<DeferredRoute><ProfilePage /></DeferredRoute>} />
+          <Route path={ROUTES.locations} element={<DeferredRoute><LocationsPage /></DeferredRoute>} />
           <Route path={ROUTES.unauthorized} element={<UnauthorizedPage />} />
           <Route
             path={ROUTES.users}
             element={
               <RoleGuard allowedRoles={['ADMIN']}>
-                <UsersPage />
+                <DeferredRoute><UsersPage /></DeferredRoute>
               </RoleGuard>
             }
           />
@@ -105,7 +109,7 @@ export function AppRouter() {
             path={ROUTES.auditLogs}
             element={
               <RoleGuard allowedRoles={['ADMIN']}>
-                <AuditLogsPage />
+                <DeferredRoute><AuditLogsPage /></DeferredRoute>
               </RoleGuard>
             }
           />

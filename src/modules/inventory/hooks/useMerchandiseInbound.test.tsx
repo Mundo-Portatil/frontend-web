@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { useMerchandiseInbound } from './useMerchandiseInbound';
 import { listActiveLocations } from '../../foundation/locations/services/locationService';
 import { listCategories } from '../services/categoryService';
+import { listCompanies } from '../../foundation/companies/services/companyService';
 import { createCatalogItem } from '../services/catalogService';
 import { validateSerials } from '../services/hardwareItemService';
 import { receiveInventory } from '../services/inventoryInboundService';
@@ -12,12 +13,15 @@ import type { UnifiedInboundResult } from '../unifiedInboundModels';
 
 vi.mock('../../foundation/locations/services/locationService', () => ({ listActiveLocations: vi.fn() }));
 vi.mock('../services/categoryService', () => ({ listCategories: vi.fn() }));
+vi.mock('../../foundation/companies/services/companyService', () => ({ listCompanies: vi.fn() }));
 vi.mock('../services/catalogService', () => ({ createCatalogItem: vi.fn() }));
 vi.mock('../services/hardwareItemService', () => ({ validateSerials: vi.fn() }));
 vi.mock('../services/inventoryInboundService', () => ({ receiveInventory: vi.fn() }));
 const productId = '123e4567-e89b-42d3-a456-426614174000';
 const warehouse = { id: 'central', name: 'Depósito principal', type: 'ALMACEN_CENTRAL' as const, active: true, createdAt: '' };
 const category = { id: 'category', name: 'Equipos', description: null, active: true, createdAt: '' };
+const company = { id: 'company', name: 'Mundo Portátil S.A.C.', ruc: '20601234567', address: 'Tacna', active: true, createdAt: '', updatedAt: '' };
+const entries = (serials: string[]) => serials.map((serialNumber) => ({ serialNumber, color: '', companyId: company.id }));
 const input: CreateCatalogInput = { sku: 'LAP-X', brand: 'Marca', model: 'X', categoryId: category.id, basePrice: 1000, isSerialized: true };
 const product = { ...input, id: productId, isSerialized: true, active: true, isSecondHand: false, minStockThreshold: 2 } as CatalogItem;
 const receipt: UnifiedInboundResult = {
@@ -30,6 +34,7 @@ beforeEach(() => {
   useAuthStore.setState({ status: 'authenticated', user: { id: 'admin', name: 'Ana', email: 'ana@mp.pe', role: 'ADMIN', active: true } });
   vi.mocked(listActiveLocations).mockResolvedValue([warehouse, { ...warehouse, id: 'puesto', name: 'Almacén Central', type: 'PUESTO' }]);
   vi.mocked(listCategories).mockResolvedValue([category]);
+  vi.mocked(listCompanies).mockResolvedValue([company]);
   vi.mocked(validateSerials).mockResolvedValue({ allValid: true, existingSerials: [] });
   vi.mocked(createCatalogItem).mockResolvedValue(product);
   vi.mocked(receiveInventory).mockResolvedValue(receipt);
@@ -45,7 +50,7 @@ it('creates one model and admits five serialized units through the unified endpo
   act(() => {
     result.current.setModel({ kind: 'new', input });
     result.current.setQuantity('5');
-    result.current.setSerialText('s1\ns2\ns3\ns4\ns5');
+    result.current.setSerialEntries(entries(['s1', 's2', 's3', 's4', 's5']));
   });
   await act(async () => result.current.prepare());
   expect(createCatalogItem).not.toHaveBeenCalled();
@@ -53,36 +58,85 @@ it('creates one model and admits five serialized units through the unified endpo
   await act(async () => result.current.confirm());
   expect(createCatalogItem).toHaveBeenCalledTimes(1);
   expect(createCatalogItem).toHaveBeenCalledWith({ ...input, active: true });
-  expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: productId, quantity: 5, hasSerialNumbers: true, serialNumbers: ['S1', 'S2', 'S3', 'S4', 'S5'] }] });
+  expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: productId, quantity: 5, hasSerialNumbers: true, serialEntries: ['S1', 'S2', 'S3', 'S4', 'S5'].map((serialNumber) => ({ serialNumber, companyId: company.id })) }] });
   expect(result.current.result).toEqual(receipt);
 });
 
 it('replenishes an existing quantity model without creating another catalogue entry or asking for serials', async () => {
   const { result } = await mount();
-  act(() => { result.current.setModel({ kind: 'existing', item: { ...product, isSerialized: false } }); result.current.setQuantity('30'); });
+  act(() => { result.current.setModel({ kind: 'existing', item: { ...product, isSerialized: false } }); result.current.setAllocations([{ companyId: company.id, quantity: '30' }]); });
   await act(async () => result.current.prepare());
   await act(async () => result.current.confirm());
-  expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: productId, quantity: 30, hasSerialNumbers: false }] });
+  expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: productId, quantity: 30, hasSerialNumbers: false, companyId: company.id }] });
   expect(createCatalogItem).not.toHaveBeenCalled();
   expect(validateSerials).not.toHaveBeenCalled();
   expect(result.current.result).toEqual(receipt);
 });
 
+it('assigns each series and each quantity line to its company in one receipt', async () => {
+  const other = { ...company, id: 'other', name: 'Importadora Tacna', ruc: '20607654321' };
+  vi.mocked(listCompanies).mockResolvedValue([company, other]);
+  const { result } = await mount();
+  act(() => {
+    result.current.setModel({ kind: 'existing', item: product });
+    result.current.setQuantity('2');
+    result.current.setSerialEntries([
+      { serialNumber: 'sn-a', color: 'Negro', companyId: company.id },
+      { serialNumber: 'sn-b', color: '', companyId: other.id },
+    ]);
+  });
+  await act(async () => result.current.prepare());
+  await act(async () => result.current.confirm());
+  expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: productId, quantity: 2, hasSerialNumbers: true, serialEntries: [
+    { serialNumber: 'SN-A', color: 'Negro', companyId: company.id },
+    { serialNumber: 'SN-B', companyId: other.id },
+  ] }] });
+  act(() => result.current.reset());
+  act(() => {
+    result.current.setModel({ kind: 'existing', item: { ...product, isSerialized: false } });
+    result.current.setAllocations([{ companyId: company.id, quantity: '20' }, { companyId: other.id, quantity: '10' }]);
+  });
+  await act(async () => result.current.prepare());
+  await act(async () => result.current.confirm());
+  expect(receiveInventory).toHaveBeenLastCalledWith({ items: [
+    { catalogId: productId, quantity: 20, hasSerialNumbers: false, companyId: company.id },
+    { catalogId: productId, quantity: 10, hasSerialNumbers: false, companyId: other.id },
+  ] });
+});
+
 it('rejects missing and duplicate series before creating the model, and reports server duplicates', async () => {
   const { result } = await mount();
-  act(() => { result.current.setModel({ kind: 'new', input }); result.current.setQuantity('2'); result.current.setSerialText('S1'); });
+  act(() => { result.current.setModel({ kind: 'new', input }); result.current.setQuantity('2'); result.current.setSerialEntries(entries(['S1'])); });
   await act(async () => result.current.prepare());
   expect(result.current.error).toContain('una serie por cada unidad');
-  act(() => result.current.setSerialText('S1\ns1'));
+  act(() => result.current.setSerialEntries(entries(['S1', 's1'])));
   await act(async () => result.current.prepare());
   expect(result.current.error).toContain('repetidos');
   expect(validateSerials).not.toHaveBeenCalled();
-  act(() => result.current.setSerialText('S1\nS2'));
+  act(() => result.current.setSerialEntries(entries(['S1', 'S2'])));
   vi.mocked(validateSerials).mockResolvedValue({ allValid: false, existingSerials: ['S1'] });
   await act(async () => result.current.prepare());
   expect(result.current.error).toContain('Series ya registradas: S1');
   expect(createCatalogItem).not.toHaveBeenCalled();
   expect(result.current.review).toBeNull();
+});
+
+it('requires an active company per series and prevents duplicate quantity allocations', async () => {
+  const { result } = await mount();
+  act(() => {
+    result.current.setModel({ kind: 'existing', item: product });
+    result.current.setSerialEntries([{ serialNumber: 'SN1', color: '', companyId: '' }]);
+  });
+  await act(async () => result.current.prepare());
+  expect(result.current.error).toContain('empresa activa para cada serie');
+  expect(validateSerials).not.toHaveBeenCalled();
+  act(() => {
+    result.current.setModel({ kind: 'existing', item: { ...product, isSerialized: false } });
+    result.current.setAllocations([{ companyId: company.id, quantity: '2' }, { companyId: company.id, quantity: '3' }]);
+  });
+  await act(async () => result.current.prepare());
+  expect(result.current.error).toContain('una sola vez');
+  expect(receiveInventory).not.toHaveBeenCalled();
 });
 
 it.each([0, 2])('blocks admission when there are %s active central warehouses', async (count) => {
@@ -101,24 +155,24 @@ it('retains the already-created model after a rejected admission and retries sto
   vi.mocked(createCatalogItem).mockResolvedValue({ ...product, isSerialized: false });
   vi.mocked(receiveInventory).mockRejectedValueOnce({ kind: 'validation', status: 400, message: 'Revisa la cantidad' }).mockResolvedValueOnce(receipt);
   const { result } = await mount();
-  act(() => { result.current.setModel({ kind: 'new', input: quantityInput }); result.current.setQuantity('30'); });
+  act(() => { result.current.setModel({ kind: 'new', input: quantityInput }); result.current.setAllocations([{ companyId: company.id, quantity: '30' }]); });
   await act(async () => result.current.prepare());
   await act(async () => result.current.confirm());
   expect(result.current.createdModel?.id).toBe(productId);
   expect(result.current.result).toBeNull();
   expect(result.current.error).toBe('Revisa la cantidad');
-  act(() => { result.current.editReview(); result.current.setQuantity('31'); });
+  act(() => { result.current.editReview(); result.current.setAllocations([{ companyId: company.id, quantity: '31' }]); });
   await act(async () => result.current.prepare());
   await act(async () => result.current.confirm());
   expect(createCatalogItem).toHaveBeenCalledTimes(1);
-  expect(receiveInventory).toHaveBeenLastCalledWith({ items: [{ catalogId: productId, quantity: 31, hasSerialNumbers: false }] });
+  expect(receiveInventory).toHaveBeenLastCalledWith({ items: [{ catalogId: productId, quantity: 31, hasSerialNumbers: false, companyId: company.id }] });
   expect(result.current.result).toEqual(receipt);
 });
 
 it('blocks a blind retry when a mutation response is uncertain', async () => {
   vi.mocked(receiveInventory).mockRejectedValue({ kind: 'network', message: 'Sin conexión' });
   const { result } = await mount();
-  act(() => { result.current.setModel({ kind: 'existing', item: { ...product, isSerialized: false } }); result.current.setQuantity('30'); });
+  act(() => { result.current.setModel({ kind: 'existing', item: { ...product, isSerialized: false } }); result.current.setAllocations([{ companyId: company.id, quantity: '30' }]); });
   await act(async () => result.current.prepare());
   await act(async () => result.current.confirm());
   expect(result.current.uncertain).toBe(true);
@@ -133,7 +187,7 @@ it('rejects used quantity models and prevents non-admin confirmation', async () 
   act(() => result.current.setModel({ kind: 'existing', item: { ...product, isSecondHand: true, isSerialized: false } }));
   await act(async () => result.current.prepare());
   expect(result.current.error).toContain('control individual');
-  act(() => { result.current.setModel({ kind: 'existing', item: { ...product, isSerialized: false } }); result.current.setQuantity('1'); });
+  act(() => { result.current.setModel({ kind: 'existing', item: { ...product, isSerialized: false } }); result.current.setAllocations([{ companyId: company.id, quantity: '1' }]); });
   await act(async () => result.current.prepare());
   act(() => useAuthStore.setState((state) => ({ user: { ...state.user!, role: 'VENDEDOR' } })));
   await act(async () => result.current.confirm());
@@ -145,6 +199,7 @@ it('allows the warehouse manager to confirm a receipt', async () => {
   act(() => {
     useAuthStore.setState((state) => ({ user: { ...state.user!, role: 'ENCARGADO_ALMACEN' } }));
     result.current.setModel({ kind: 'existing', item: { ...product, isSerialized: false } });
+    result.current.setAllocations([{ companyId: company.id, quantity: '1' }]);
   });
   await act(async () => result.current.prepare());
   await act(async () => result.current.confirm());
@@ -156,11 +211,11 @@ it('creates a used serialized model and receives it without optional price overr
   const usedInput = { ...input, isSecondHand: true, isSerialized: true, minStockThreshold: 0 };
   vi.mocked(createCatalogItem).mockResolvedValue({ ...product, ...usedInput });
   const { result } = await mount();
-  act(() => { result.current.setModel({ kind: 'new', input: usedInput }); result.current.setSerialText('RAM-8GB-001'); });
+  act(() => { result.current.setModel({ kind: 'new', input: usedInput }); result.current.setSerialEntries(entries(['RAM-8GB-001'])); });
   await act(async () => result.current.prepare());
   expect(result.current.review).not.toBeNull();
   await act(async () => result.current.confirm());
   expect(createCatalogItem).toHaveBeenCalledWith({ ...usedInput, active: true });
-  expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: productId, quantity: 1, hasSerialNumbers: true, serialNumbers: ['RAM-8GB-001'] }] });
+  expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: productId, quantity: 1, hasSerialNumbers: true, serialEntries: [{ serialNumber: 'RAM-8GB-001', companyId: company.id }] }] });
   expect(result.current.result).toEqual(receipt);
 });

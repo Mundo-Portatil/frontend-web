@@ -7,6 +7,7 @@ import { LABEL_CLASS, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS, TEXT_INPUT_C
 import { ROUTES } from '../../../router/routes';
 import { CatalogForm } from '../components/CatalogForm';
 import { CatalogProductPicker } from '../components/CatalogProductPicker';
+import { SerializedUnitEntries } from '../components/SerializedUnitEntries';
 import { getCatalogDisplayName } from '../catalogModels';
 import { intakeModelData, useMerchandiseInbound } from '../hooks/useMerchandiseInbound';
 
@@ -19,23 +20,19 @@ function MerchandiseInboundForm() {
   const [mode, setMode] = useState<'existing' | 'new'>('existing');
   const [editingNew, setEditingNew] = useState(true);
   const [formKey, setFormKey] = useState(0);
-  const [serialValues, setSerialValues] = useState<string[]>([]);
   const [serialError, setSerialError] = useState<string | null>(null);
   const seriesInputs = useRef<(HTMLInputElement | null)[]>([]);
   const serialCount = Number.isSafeInteger(Number(intake.quantity)) && Number(intake.quantity) > 0 ? Number(intake.quantity) : 0;
 
   function changeQuantity(value: string) {
     intake.setQuantity(value);
-    const count = Number(value);
-    if (Number.isSafeInteger(count) && count > 0) intake.setSerialText(serialValues.slice(0, count).join('\n'));
     setSerialError(null);
   }
 
-  function changeSerial(index: number, value: string) {
-    const next = [...serialValues];
-    next[index] = value;
-    setSerialValues(next);
-    intake.setSerialText(Array.from({ length: serialCount }, (_, i) => next[i] ?? '').join('\n'));
+  function changeSerialEntry(index: number, field: 'serialNumber' | 'color' | 'companyId', value: string) {
+    const next = Array.from({ length: Math.max(serialCount, intake.serialEntries.length) }, (_, i) => intake.serialEntries[i] ?? { serialNumber: '', color: '', companyId: '' });
+    next[index] = { ...next[index], [field]: value };
+    intake.setSerialEntries(next);
     setSerialError(null);
   }
 
@@ -43,13 +40,17 @@ function MerchandiseInboundForm() {
     if (modelData?.isSerialized !== false && serialCount > 0) {
       const seen = new Set<string>();
       for (let index = 0; index < serialCount; index += 1) {
-        const serial = (serialValues[index] ?? '').trim().toUpperCase();
+        const serial = (intake.serialEntries[index]?.serialNumber ?? '').trim().toUpperCase();
         if (!serial || seen.has(serial)) {
           setSerialError(!serial ? `Completa la serie de la unidad ${index + 1}.` : `La serie de la unidad ${index + 1} está repetida.`);
           seriesInputs.current[index]?.focus();
           return;
         }
         seen.add(serial);
+        if (!intake.serialEntries[index]?.companyId) {
+          setSerialError(`Selecciona la empresa de la unidad ${index + 1}.`);
+          return;
+        }
       }
     }
     setSerialError(null);
@@ -69,14 +70,13 @@ function MerchandiseInboundForm() {
 
   function changeMode(next: 'existing' | 'new') {
     intake.setModel(null);
-    setSerialValues([]);
+    intake.setSerialEntries([]);
     setSerialError(null);
     setMode(next);
     setEditingNew(true);
   }
   function startAnother() {
     intake.reset();
-    setSerialValues([]);
     setSerialError(null);
     setMode('existing');
     setEditingNew(true);
@@ -85,14 +85,16 @@ function MerchandiseInboundForm() {
 
   return (
     <section className="min-w-0 space-y-5">
-      <header>
-        <h2 className="text-lg font-semibold text-slate-900">Registrar mercancía</h2>
-        {intake.warehouse && <p className="mt-1 text-sm text-slate-600">Destino: {intake.warehouse.name} · Almacén Central</p>}
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div><h2 className="text-lg font-semibold text-slate-900">Registrar mercancía</h2>
+        {intake.warehouse && <p className="mt-1 text-sm text-slate-600">Destino: {intake.warehouse.name} · Almacén Central</p>}</div>
+        <Link className={`${SECONDARY_BUTTON_CLASS} inline-flex`} to={ROUTES.inventoryCompanies} target="_blank" rel="noopener noreferrer">Gestionar empresas de facturación</Link>
       </header>
       {intake.loading && <LoadingState message="Preparando el ingreso…" />}
       {intake.referenceError && (
         <div className="space-y-3"><Notification kind="error">{intake.referenceError}</Notification><button type="button" className={SECONDARY_BUTTON_CLASS} onClick={intake.reloadReferences}>Reintentar configuración</button></div>
       )}
+      {!intake.loading && !intake.referenceError && intake.companies.length === 0 && <Notification kind="error">No hay empresas activas. Crea o activa una empresa antes de registrar mercancía.</Notification>}
       {intake.error && <div ref={errorNotice} tabIndex={-1} className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"><Notification kind="error">{intake.error}</Notification></div>}
       {intake.uncertain && <Link className={`${SECONDARY_BUTTON_CLASS} inline-flex`} to={ROUTES.inventory}>Consultar inventario</Link>}
 
@@ -122,7 +124,8 @@ function MerchandiseInboundForm() {
             <section className="min-w-0 space-y-4 rounded-xl border border-slate-200 bg-white p-4">
             <fieldset disabled={intake.busy || intake.loading || Boolean(intake.referenceError) || intake.uncertain} className="min-w-0">
               <legend className="px-1 font-medium text-slate-900">Mercancía recibida</legend>
-              <div className="max-w-xs"><label htmlFor="intake-quantity" className={LABEL_CLASS}>Cantidad que ingresa</label><input id="intake-quantity" name="quantity" type="number" min="1" step="1" inputMode="numeric" value={intake.quantity} onChange={(event) => changeQuantity(event.target.value)} className={TEXT_INPUT_CLASS} required /></div>
+              {(!modelData || modelData.isSerialized !== false) && <div className="max-w-xs"><label htmlFor="intake-quantity" className={LABEL_CLASS}>Cantidad que ingresa</label><input id="intake-quantity" name="quantity" type="number" min="1" step="1" inputMode="numeric" value={intake.quantity} onChange={(event) => changeQuantity(event.target.value)} className={TEXT_INPUT_CLASS} required /></div>}
+              {modelData?.isSerialized === false && <p className="text-sm text-slate-600">Indica abajo cuántas unidades ingresan por cada empresa.</p>}
             </fieldset>
 
             <fieldset disabled={intake.busy || intake.loading || Boolean(intake.referenceError) || Boolean(intake.createdModel) || intake.uncertain} className="min-w-0 border-t border-slate-100 pt-4">
@@ -131,11 +134,11 @@ function MerchandiseInboundForm() {
                 <label className="flex min-h-10 items-center gap-2 text-sm"><input type="radio" name="intake-model-mode" checked={mode === 'existing'} onChange={() => changeMode('existing')} />Modelo existente</label>
                 <label className="flex min-h-10 items-center gap-2 text-sm"><input type="radio" name="intake-model-mode" checked={mode === 'new'} onChange={() => changeMode('new')} />Modelo nuevo</label>
               </div>
-              {mode === 'existing' && <CatalogProductPicker key={formKey} id="intake-model" label="Buscar modelo" onChange={() => undefined} onSelect={(item) => { intake.setModel(item ? { kind: 'existing', item } : null); setSerialValues([]); setSerialError(null); }} disabled={intake.busy || Boolean(intake.createdModel) || intake.uncertain} />}
+              {mode === 'existing' && <CatalogProductPicker key={formKey} id="intake-model" label="Buscar modelo" onChange={() => undefined} onSelect={(item) => { intake.setModel(item ? { kind: 'existing', item } : null); setSerialError(null); }} disabled={intake.busy || Boolean(intake.createdModel) || intake.uncertain} />}
               {mode === 'new' && (
                 <>
                   <div hidden={!editingNew}>
-                    <CatalogForm key={formKey} categories={intake.categories} onSaved={() => undefined} onTrackingChange={() => { intake.setModel(null); intake.setSerialText(''); setSerialValues([]); setSerialError(null); }} onPrepare={(input) => { intake.setModel({ kind: 'new', input }); intake.setSerialText(input.isSerialized === false ? '' : serialValues.slice(0, serialCount).join('\n')); setEditingNew(false); }} />
+                    <CatalogForm key={formKey} categories={intake.categories} onSaved={() => undefined} onTrackingChange={() => { intake.setModel(null); intake.setSerialEntries([]); setSerialError(null); }} onPrepare={(input) => { intake.setModel({ kind: 'new', input }); setEditingNew(false); }} />
                   </div>
                   {!editingNew && modelData && <div className="flex flex-wrap items-center justify-between gap-3"><p className="break-words text-sm font-medium text-slate-900">{getCatalogDisplayName(modelData)}{modelData.sku ? ` · ${modelData.sku}` : ''}</p><button type="button" className={SECONDARY_BUTTON_CLASS} onClick={() => setEditingNew(true)}>Cambiar datos del modelo</button></div>}
                 </>
@@ -149,19 +152,42 @@ function MerchandiseInboundForm() {
                   <legend className="mb-3 font-medium text-slate-900">Unidades recibidas</legend>
                   {modelData.isSerialized !== false && (
                     <fieldset className="min-w-0 space-y-3">
-                      <legend className="mb-2 font-medium text-slate-900">Series de las unidades</legend>
+                      <legend className="mb-2 font-medium text-slate-900">Series, colores y empresas de las unidades</legend>
                       {serialError && <Notification kind="error">{serialError}</Notification>}
-                      <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                        {Array.from({ length: serialCount }, (_, index) => (
-                          <div key={index} className="min-w-0">
-                            <label htmlFor={`intake-serial-${index}`} className={LABEL_CLASS}>Unidad {index + 1}: serie</label>
-                            <input id={`intake-serial-${index}`} ref={(node) => { seriesInputs.current[index] = node; }} value={serialValues[index] ?? ''} onChange={(event) => changeSerial(index, event.target.value)} onKeyDown={(event) => {
-                              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
-                              event.preventDefault();
-                              (seriesInputs.current[index + 1] ?? continueButton.current)?.focus();
-                            }} className={TEXT_INPUT_CLASS} autoComplete="off" spellCheck={false} required />
+                      <SerializedUnitEntries count={serialCount} entries={intake.serialEntries} companies={intake.companies} seriesInputs={seriesInputs} onChange={changeSerialEntry} onBulkChange={(field, value, count) => {
+                        intake.setSerialEntries(Array.from({ length: Math.max(count, intake.serialEntries.length) }, (_, index) => ({
+                          ...(intake.serialEntries[index] ?? { serialNumber: '', color: '', companyId: '' }),
+                          ...(index < count ? { [field]: value } : {}),
+                        })));
+                        setSerialError(null);
+                      }} onLastSeriesEnter={() => continueButton.current?.focus()} />
+                    </fieldset>
+                  )}
+                  {modelData.isSerialized === false && (
+                    <fieldset className="min-w-0 space-y-3">
+                      <legend className="mb-2 font-medium text-slate-900">Cantidad por empresa</legend>
+                      <p className="text-sm text-slate-600">Cada fila suma unidades al mismo modelo en el Almacén Central.</p>
+                      <div className="space-y-3">
+                        {intake.allocations.map((row, index) => (
+                          <div key={index} role="group" aria-label={`Asignación ${index + 1}`} className="grid min-w-0 gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3 sm:grid-cols-[minmax(0,1fr)_9rem_auto] sm:items-end">
+                            <div>
+                              <label htmlFor={`intake-allocation-company-${index}`} className={LABEL_CLASS}>Empresa / sistema de facturación *</label>
+                              <select id={`intake-allocation-company-${index}`} value={row.companyId} onChange={(event) => intake.setAllocations(intake.allocations.map((item, i) => i === index ? { ...item, companyId: event.target.value } : item))} className={TEXT_INPUT_CLASS} required>
+                                <option value="">Selecciona una empresa</option>
+                                {intake.companies.map((company) => <option key={company.id} value={company.id}>{company.name} · RUC {company.ruc}</option>)}
+                              </select>
+                            </div>
+                            <div>
+                              <label htmlFor={`intake-allocation-quantity-${index}`} className={LABEL_CLASS}>Unidades *</label>
+                              <input id={`intake-allocation-quantity-${index}`} type="number" min="1" step="1" inputMode="numeric" value={row.quantity} onChange={(event) => intake.setAllocations(intake.allocations.map((item, i) => i === index ? { ...item, quantity: event.target.value } : item))} className={TEXT_INPUT_CLASS} required />
+                            </div>
+                            <button type="button" disabled={intake.allocations.length === 1} className={SECONDARY_BUTTON_CLASS} onClick={() => intake.setAllocations(intake.allocations.filter((_, i) => i !== index))}>Quitar</button>
                           </div>
                         ))}
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <button type="button" disabled={intake.allocations.length >= intake.companies.length} className={SECONDARY_BUTTON_CLASS} onClick={() => intake.setAllocations([...intake.allocations, { companyId: '', quantity: '1' }])}>Añadir empresa</button>
+                        <p className="text-sm font-semibold text-slate-900">Total: {intake.allocations.reduce((sum, row) => sum + (Number.isSafeInteger(Number(row.quantity)) && Number(row.quantity) > 0 ? Number(row.quantity) : 0), 0)} unidades</p>
                       </div>
                     </fieldset>
                   )}
@@ -184,7 +210,8 @@ function MerchandiseInboundForm() {
                 <div><dt className="text-slate-500">Cantidad que ingresa</dt><dd className="font-medium">{intake.review.quantity}</dd></div>
                 <div><dt className="text-slate-500">Control</dt><dd className="font-medium">{intakeModelData(intake.review.model).isSerialized === false ? 'Por cantidad' : 'Una serie por unidad'}</dd></div>
               </dl>
-              {intake.review.serials.length > 0 && <ul className="divide-y divide-slate-100 text-sm">{intake.review.serials.map((serial) => <li key={serial} className="break-words py-2"><span className="font-medium">{serial}</span></li>)}</ul>}
+              {intake.review.serialEntries.length > 0 && <ul className="divide-y divide-slate-100 text-sm">{intake.review.serialEntries.map((entry) => <li key={entry.serialNumber} className="break-words py-2"><span className="font-medium">{entry.serialNumber}</span><span className="text-slate-600"> · {intake.companies.find((company) => company.id === entry.companyId)?.name ?? 'Empresa no disponible'}{entry.color ? ` · ${entry.color}` : ''}</span></li>)}</ul>}
+              {intake.review.allocations.length > 0 && <ul className="divide-y divide-slate-100 text-sm">{intake.review.allocations.map((row) => <li key={row.companyId} className="break-words py-2"><span className="font-medium">{intake.companies.find((company) => company.id === row.companyId)?.name ?? 'Empresa no disponible'}</span><span className="text-slate-600"> · {row.quantity} unidades</span></li>)}</ul>}
               <div className="flex flex-wrap gap-2">
                 <button type="button" disabled={intake.busy || intake.uncertain} className={PRIMARY_BUTTON_CLASS} onClick={() => void intake.confirm()}>{intake.busy ? 'Guardando…' : 'Confirmar ingreso'}</button>
                 <button type="button" disabled={intake.busy || intake.uncertain} className={SECONDARY_BUTTON_CLASS} onClick={() => { returningToEdit.current = true; intake.editReview(); }}>Volver a editar</button>

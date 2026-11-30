@@ -7,6 +7,7 @@ import * as catalogService from '../modules/inventory/services/catalogService';
 import * as stockService from '../modules/inventory/services/quantityStockService';
 import * as hardwareReadService from '../modules/inventory/services/hardwareReadService';
 import * as categoryService from '../modules/inventory/services/categoryService';
+import * as companyService from '../modules/foundation/companies/services/companyService';
 import * as userService from '../modules/foundation/users/services/userService';
 import * as locationService from '../modules/foundation/locations/services/locationService';
 import * as auditLogService from '../modules/foundation/audit-logs/services/auditLogService';
@@ -42,6 +43,7 @@ vi.mock('../modules/inventory/services/catalogService', () => ({ listCatalog: vi
 vi.mock('../modules/inventory/services/quantityStockService', () => ({ listQuantityStock: vi.fn() }));
 vi.mock('../modules/inventory/services/hardwareReadService', () => ({ listHardwareUnits: vi.fn() }));
 vi.mock('../modules/inventory/services/categoryService', () => ({ listCategories: vi.fn() }));
+vi.mock('../modules/foundation/companies/services/companyService', () => ({ listCompanies: vi.fn(), createCompany: vi.fn(), updateCompany: vi.fn() }));
 
 const ADMIN = {
   id: 'admin-1',
@@ -80,6 +82,7 @@ describe('AppRouter', () => {
     vi.clearAllMocks();
     vi.mocked(transferService.listTransfers).mockResolvedValue([]);
     vi.mocked(categoryService.listCategories).mockResolvedValue([]);
+    vi.mocked(companyService.listCompanies).mockResolvedValue([]);
     useAuthStore.setState({ status: 'unauthenticated', user: null });
     vi.mocked(userService.listUsers).mockResolvedValue([]);
     vi.mocked(locationService.listLocations).mockResolvedValue([]);
@@ -291,6 +294,13 @@ it('protects category access for guests', async () => {
   expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument();
 });
 
+it.each([ADMIN, VENDEDOR, TECNICO])('allows $role to consult companies', async (user) => {
+  useAuthStore.setState({ status: 'authenticated', user });
+  renderAt('/inventory/companies');
+  expect(await screen.findByRole('heading', { name: 'Empresas de facturación', level: 2 })).toBeInTheDocument();
+  expect(await screen.findByText('No hay empresas de facturación disponibles.')).toBeInTheDocument();
+});
+
 
 it.each([ADMIN, VENDEDOR, TECNICO])('allows $role to consult the catalog route', async (user) => {
   vi.mocked(catalogService.listCatalog).mockResolvedValue({ items: [], total: 0, page: 1, limit: 50 });
@@ -313,7 +323,7 @@ it.each([ADMIN, VENDEDOR, TECNICO])('allows $role to open the labels section', a
   useAuthStore.setState({ status: 'authenticated', user });
   renderAt('/inventory/labels');
   expect(await screen.findByRole('heading', { name: 'Etiquetas', level: 1 })).toBeInTheDocument();
-  expect(screen.getByRole('combobox', { name: 'Buscar producto para etiquetas' })).toBeInTheDocument();
+  expect(await screen.findByRole('combobox', { name: 'Buscar producto para etiquetas' })).toBeInTheDocument();
 });
 
 

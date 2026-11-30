@@ -110,6 +110,13 @@ export const NAV_ITEMS: readonly NavItem[] = [
         activePaths: [ROUTES.logistics, ROUTES.logisticsNew],
         activePrefixes: [ROUTES.logistics],
       },
+      {
+        id: 'inventory-billing-companies',
+        label: 'Empresas de facturación',
+        to: ROUTES.inventoryCompanies,
+        roles: ['ADMIN', 'ENCARGADO_ALMACEN', 'VENDEDOR', 'TECNICO'],
+        activePaths: [ROUTES.inventoryCompanies],
+      },
     ],
   },
   {

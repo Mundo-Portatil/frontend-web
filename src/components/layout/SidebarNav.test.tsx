@@ -32,6 +32,7 @@ describe('SidebarNav inventory sections', () => {
     expect(screen.queryByRole('link', { name: 'Consultar inventario' })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Productos y existencias' })).toHaveAttribute('href', '/inventory/catalog');
     expect(screen.getByRole('link', { name: 'Etiquetas' })).toHaveAttribute('href', '/inventory/labels');
+    expect(screen.getByRole('link', { name: 'Empresas de facturación' })).toHaveAttribute('href', '/inventory/companies');
     expect(screen.queryByRole('link', { name: 'Ingreso de mercancía' }) !== null).toBe(role === 'ADMIN');
     expect(screen.getByRole('link', { name: 'Ubicaciones' })).toBeInTheDocument();
     if (role === 'ADMIN') expect(screen.getByRole('link', { name: 'Usuarios' })).toBeInTheDocument();
@@ -47,11 +48,23 @@ describe('SidebarNav inventory sections', () => {
     ['/inventory/labels', 'Etiquetas'],
     ['/inventory/catalog', 'Productos y existencias'],
     ['/inventory/categories/', 'Productos y existencias'],
+    ['/inventory/companies', 'Empresas de facturación'],
   ])('opens the branch and marks only %s section on a direct visit', (path, section) => {
     renderNavigation(path);
     expect(screen.getByRole('button', { name: 'Inventario' })).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByRole('link', { name: section })).toHaveAttribute('aria-current', 'page');
     expect(screen.getAllByRole('link').filter((link) => link.getAttribute('aria-current') === 'page')).toHaveLength(1);
+  });
+
+  it('keeps all inventory child links icon-free and in the requested order', async () => {
+    const user = userEvent.setup();
+    renderNavigation('/locations');
+    await user.click(screen.getByRole('button', { name: 'Inventario' }));
+    const children = screen.getByRole('list', { name: 'Inventario' });
+    expect(Array.from(children.querySelectorAll('a')).map((link) => link.textContent?.trim())).toEqual([
+      'Productos y existencias', 'Ingreso de mercancía', 'Etiquetas', 'Traslados', 'Empresas de facturación',
+    ]);
+    expect(children.querySelectorAll('svg')).toHaveLength(0);
   });
 
   it('keeps the mobile drawer open when expanding and notifies only on navigation', async () => {
