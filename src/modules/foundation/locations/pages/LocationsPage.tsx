@@ -1,3 +1,4 @@
+import { StatusIndicator } from '../../../../components/status/StatusIndicator';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Can } from '../../../../components/guards/Can';
 import { asAppError } from '../../../../services/api/errors';
@@ -289,7 +290,7 @@ export function LocationsPage() {
                   <tr key={location.id} className="border-b border-slate-100">
                     <td className="p-2">{location.name}</td>
                     <td className="p-2">{TYPE_LABELS[location.type]}</td>
-                    <td className="p-2">{location.active ? 'Activa' : 'Inactiva'}</td>
+                    <td className="p-2"><StatusIndicator tone={location.active ? 'success' : 'neutral'}>{location.active ? 'Activa' : 'Inactiva'}</StatusIndicator></td>
                     <td className="p-2">{formatDate(location.createdAt)}</td>
                     <td className="p-2">
                       <Can roles={['ADMIN']}>

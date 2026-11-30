@@ -1,3 +1,4 @@
+import { StatusIndicator } from '../../../../components/status/StatusIndicator';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Can } from '../../../../components/guards/Can';
 import { useAuthStore } from '../../../../stores/authStore';
@@ -533,15 +534,9 @@ export function UsersPage() {
                     <td className="px-3 py-2 text-slate-700">{user.email}</td>
                     <td className="px-3 py-2 text-slate-700">{ROLE_LABELS[user.role]}</td>
                     <td className="px-3 py-2">
-                      <span
-                        className={
-                          user.active
-                            ? 'rounded-full bg-emerald-100 px-2 py-1 text-xs font-medium text-emerald-700'
-                            : 'rounded-full bg-slate-200 px-2 py-1 text-xs font-medium text-slate-700'
-                        }
-                      >
+                      <StatusIndicator tone={user.active ? 'success' : 'neutral'}>
                         {user.active ? 'Activo' : 'Inactivo'}
-                      </span>
+                      </StatusIndicator>
                     </td>
                     <td className="px-3 py-2 text-slate-700">{user.locationId ? user.locationName ?? locations.find((location) => location.id === user.locationId)?.name ?? 'Ubicación no disponible' : 'Sin asignar'}</td>
                     <td className="px-3 py-2">

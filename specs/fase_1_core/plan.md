@@ -590,3 +590,7 @@ La Fase 1 se considerará completada cuando:
 ---
 
 **Fin del plan de implementación de la Fase 1.**
+
+### Ajustes de mantenimiento autorizados — 25/11/2026
+
+La intervención `feature/mejoras-generales-frontend` conserva las capacidades existentes y actualiza su presentación: Etiquetas consulta únicamente unidades disponibles; PDF de una página por etiqueta con medidas físicas expresas, sin hojas A4 ni columnas; vista previa vertical basada en el mismo plano de impresión. No se presume el rollo instalado ni se usa una fecha de impresión como fecha de ingreso. La fecha original sigue pendiente de un dato contractual con ese significado. Se mantienen códigos reales, selección, permisos y ausencia de precios. Existencias utiliza el saldo oficial de `/quantity-stock`, sin calcularlo a partir de unidades paginadas; estas solo se consultan al abrir su detalle. El catálogo reutiliza detalles ya cargados, sin inventar un agregado masivo no contratado. Evidencia, límites del backend y validación física pendiente en `docs/general-frontend-improvements.md`. Estos ajustes sustituyen las decisiones de presentación anteriores incompatibles con esta autorización; no habilitan comunicación directa con impresoras.
