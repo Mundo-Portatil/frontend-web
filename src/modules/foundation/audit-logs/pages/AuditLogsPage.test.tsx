@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { StrictMode } from 'react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatDate } from '../../../../utils/formatDate';
@@ -75,6 +76,10 @@ describe('AuditLogsPage', () => {
     expect(
       await screen.findByText('No existen registros de auditoría para los filtros aplicados.'),
     ).toBeInTheDocument();
+    expect(auditLogService.listAuditLogs).toHaveBeenLastCalledWith({
+      module: '', userId: '', excludeAction: 'LOGIN', page: 1, limit: 20,
+    }, expect.any(AbortSignal));
+    expect(screen.getByRole('switch', { name: 'Incluir inicios de sesión' })).toHaveAttribute('aria-checked', 'false');
   });
 
   it('shows an error state with retry when the query fails', async () => {
@@ -115,8 +120,7 @@ describe('AuditLogsPage', () => {
 
     await waitFor(() => {
       expect(auditLogService.listAuditLogs).toHaveBeenLastCalledWith(
-        expect.objectContaining({ module: expectedModule }),
-      );
+        expect.objectContaining({ module: expectedModule }), expect.any(AbortSignal));
     });
   });
 
@@ -133,11 +137,95 @@ describe('AuditLogsPage', () => {
       expect(auditLogService.listAuditLogs).toHaveBeenLastCalledWith({
         module: 'users',
         userId: USER_ID,
+        excludeAction: 'LOGIN',
         page: 1,
         limit: 20,
-      });
+      }, expect.any(AbortSignal));
     });
   });
+
+  it('applies the date range and includes LOGIN when the switch is enabled', async () => {
+    render(<AuditLogsPage />);
+    const user = userEvent.setup();
+    await screen.findByText('No existen registros de auditoría para los filtros aplicados.');
+
+    await user.type(screen.getByLabelText('Desde'), '01112026');
+    await user.type(screen.getByLabelText('Hasta'), '30112026');
+    expect(screen.getByLabelText('Desde')).toHaveValue('01/11/2026');
+    expect(screen.getByLabelText('Hasta')).toHaveValue('30/11/2026');
+    await user.click(screen.getByRole('switch', { name: 'Incluir inicios de sesión' }));
+    await user.click(screen.getByRole('button', { name: 'Filtrar' }));
+
+    await waitFor(() => expect(auditLogService.listAuditLogs).toHaveBeenLastCalledWith({
+      module: '',
+      userId: '',
+      startDate: new Date('2026-11-01T00:00:00').toISOString(),
+      endDate: new Date('2026-11-30T23:59:59.999').toISOString(),
+      page: 1,
+      limit: 20,
+    }, expect.any(AbortSignal)));
+  });
+
+  it('supports either date boundary alone and keeps the full local end day', async () => {
+    render(<AuditLogsPage />);
+    const user = userEvent.setup();
+    await screen.findByText('No existen registros de auditoría para los filtros aplicados.');
+
+    await user.type(screen.getByLabelText('Desde'), '01112026');
+    await user.click(screen.getByRole('button', { name: 'Filtrar' }));
+    await waitFor(() => expect(auditLogService.listAuditLogs).toHaveBeenLastCalledWith({
+      module: '', userId: '', startDate: new Date('2026-11-01T00:00:00').toISOString(),
+      excludeAction: 'LOGIN', page: 1, limit: 20,
+    }, expect.any(AbortSignal)));
+
+    await user.clear(screen.getByLabelText('Desde'));
+    await user.type(screen.getByLabelText('Hasta'), '30112026');
+    await user.click(screen.getByRole('button', { name: 'Filtrar' }));
+    await waitFor(() => expect(auditLogService.listAuditLogs).toHaveBeenLastCalledWith({
+      module: '', userId: '', endDate: new Date('2026-11-30T23:59:59.999').toISOString(),
+      excludeAction: 'LOGIN', page: 1, limit: 20,
+    }, expect.any(AbortSignal)));
+  });
+
+  it('rejects invalid and inverted dates before requesting results', async () => {
+    render(<AuditLogsPage />);
+    const user = userEvent.setup();
+    await screen.findByText('No existen registros de auditoría para los filtros aplicados.');
+
+    await user.type(screen.getByLabelText('Desde'), '31112026');
+    await user.click(screen.getByRole('button', { name: 'Filtrar' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('DD/MM/YYYY');
+    expect(auditLogService.listAuditLogs).toHaveBeenCalledTimes(1);
+
+    await user.clear(screen.getByLabelText('Desde'));
+    await user.type(screen.getByLabelText('Desde'), '02112026');
+    await user.type(screen.getByLabelText('Hasta'), '01112026');
+    await user.click(screen.getByRole('button', { name: 'Filtrar' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('anterior o igual');
+    expect(auditLogService.listAuditLogs).toHaveBeenCalledTimes(1);
+  });
+
+  it('includes logins only on request and restores exclusion when filters are cleared', async () => {
+    render(<AuditLogsPage />);
+    const user = userEvent.setup();
+    await screen.findByText('No existen registros de auditoría para los filtros aplicados.');
+    const toggle = screen.getByRole('switch', { name: 'Incluir inicios de sesión' });
+
+    toggle.focus();
+    await user.keyboard(' ');
+    await user.click(screen.getByRole('button', { name: 'Filtrar' }));
+    await waitFor(() => expect(auditLogService.listAuditLogs).toHaveBeenLastCalledWith({
+      module: '', userId: '', page: 1, limit: 20,
+    }, expect.any(AbortSignal)));
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+
+    await user.click(screen.getByRole('button', { name: 'Limpiar' }));
+    await waitFor(() => expect(auditLogService.listAuditLogs).toHaveBeenLastCalledWith({
+      module: '', userId: '', excludeAction: 'LOGIN', page: 1, limit: 20,
+    }, expect.any(AbortSignal)));
+    expect(screen.getByRole('switch', { name: 'Incluir inicios de sesión' })).toHaveAttribute('aria-checked', 'false');
+  });
+
 
   it('filters by user name by resolving it to the contract userId', async () => {
     render(<AuditLogsPage />);
@@ -152,9 +240,10 @@ describe('AuditLogsPage', () => {
       expect(auditLogService.listAuditLogs).toHaveBeenLastCalledWith({
         module: 'users',
         userId: USER_ID,
+        excludeAction: 'LOGIN',
         page: 1,
         limit: 20,
-      });
+      }, expect.any(AbortSignal));
     });
   });
 
@@ -170,13 +259,24 @@ describe('AuditLogsPage', () => {
 
     await user.click(option);
     expect(screen.getByLabelText('Usuario')).toHaveValue('María Auditora');
+    expect(screen.getByRole('button', { name: 'Quitar usuario seleccionado' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Filtrar' }));
 
     await waitFor(() => {
       expect(auditLogService.listAuditLogs).toHaveBeenLastCalledWith(
-        expect.objectContaining({ userId: USER_ID }),
-      );
+        expect.objectContaining({ userId: USER_ID }), expect.any(AbortSignal));
     });
+  });
+
+  it('lets the administrator remove a selected user without submitting another query', async () => {
+    render(<AuditLogsPage />);
+    const user = userEvent.setup();
+    await screen.findByText('No existen registros de auditoría para los filtros aplicados.');
+    await user.type(screen.getByLabelText('Usuario'), 'maria');
+    await user.click(await screen.findByRole('option', { name: /María Auditora/ }));
+    await user.click(screen.getByRole('button', { name: 'Quitar usuario seleccionado' }));
+    expect(screen.getByLabelText('Usuario')).toHaveValue('');
+    expect(auditLogService.listAuditLogs).toHaveBeenCalledTimes(1);
   });
 
   it('asks the administrator to choose when the name matches several users', async () => {
@@ -222,9 +322,10 @@ describe('AuditLogsPage', () => {
       expect(auditLogService.listAuditLogs).toHaveBeenLastCalledWith({
         module: '',
         userId: '',
+        excludeAction: 'LOGIN',
         page: 2,
         limit: 20,
-      });
+      }, expect.any(AbortSignal));
     });
   });
 
@@ -251,9 +352,10 @@ describe('AuditLogsPage', () => {
       expect(auditLogService.listAuditLogs).toHaveBeenLastCalledWith({
         module: 'users',
         userId: USER_ID,
+        excludeAction: 'LOGIN',
         page: 2,
         limit: 20,
-      });
+      }, expect.any(AbortSignal));
     });
   });
 
@@ -281,9 +383,10 @@ describe('AuditLogsPage', () => {
       expect(auditLogService.listAuditLogs).toHaveBeenLastCalledWith({
         module: '',
         userId: '',
+        excludeAction: 'LOGIN',
         page: 2,
         limit: 20,
-      });
+      }, expect.any(AbortSignal));
     });
   });
 
@@ -488,6 +591,24 @@ describe('AuditLogsPage', () => {
     expect(screen.getByText('Inventario por cantidad')).toBeInTheDocument();
     await user.type(screen.getByLabelText('Módulo'), 'Inventario por cantidad');
     await user.click(screen.getByRole('button', { name: 'Filtrar' }));
-    await waitFor(() => expect(auditLogService.listAuditLogs).toHaveBeenLastCalledWith(expect.objectContaining({ module: 'quantity-stock' })));
+    await waitFor(() => expect(auditLogService.listAuditLogs).toHaveBeenLastCalledWith(expect.objectContaining({ module: 'quantity-stock' }), expect.any(AbortSignal)));
   });
+});
+
+it('cancels superseded StrictMode requests and ignores their late responses', async () => {
+  vi.clearAllMocks();
+  vi.mocked(userService.listUsers).mockResolvedValue([SAMPLE_USER]);
+  let completeFirst!: (value: typeof SAMPLE_RESULT) => void;
+  vi.mocked(auditLogService.listAuditLogs)
+    .mockReturnValueOnce(new Promise(resolve => { completeFirst = resolve; }))
+    .mockResolvedValue(EMPTY_RESULT);
+  const view = render(<StrictMode><AuditLogsPage /></StrictMode>);
+  await screen.findByText('No existen registros de auditoría para los filtros aplicados.');
+  const calls = vi.mocked(auditLogService.listAuditLogs).mock.calls;
+  expect(calls).toHaveLength(2);
+  expect(calls[0][1]?.aborted).toBe(true);
+  await act(async () => { completeFirst(SAMPLE_RESULT); });
+  expect(screen.getByText('0 resultado(s)')).toBeInTheDocument();
+  view.unmount();
+  expect(calls[1][1]?.aborted).toBe(true);
 });
