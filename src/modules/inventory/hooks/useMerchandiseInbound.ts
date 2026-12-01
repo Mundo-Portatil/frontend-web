@@ -11,6 +11,7 @@ import { createCatalogItem } from '../services/catalogService';
 import { validateSerials } from '../services/hardwareItemService';
 import { receiveInventory } from '../services/inventoryInboundService';
 import type { CatalogItem, CreateCatalogInput } from '../catalogModels';
+import { canonicalColorName } from '../components/colorOptions';
 import type { Category } from '../models';
 import type { UnifiedInboundResult } from '../unifiedInboundModels';
 
@@ -115,7 +116,7 @@ export function useMerchandiseInbound() {
       const count = isSerialized ? Number(quantity) : parsedAllocations.reduce((sum, row) => sum + row.quantity, 0);
       if (!Number.isSafeInteger(count) || count < 1) throw new Error('Indica una cantidad entera mayor que cero.');
       if (isSerialized && (!quantity.trim() || serialEntries.length < count)) throw new Error('Ingresa una serie por cada unidad recibida.');
-      const entries = isSerialized ? serialEntries.slice(0, count).map((entry) => ({ serialNumber: entry.serialNumber.trim().toUpperCase(), color: entry.color.trim(), companyId: entry.companyId })) : [];
+      const entries = isSerialized ? serialEntries.slice(0, count).map((entry) => ({ serialNumber: entry.serialNumber.trim().toUpperCase(), color: canonicalColorName(entry.color), companyId: entry.companyId })) : [];
       const serials = entries.map((entry) => entry.serialNumber);
       if (entries.some((entry) => !entry.serialNumber)) throw new Error('Completa la serie de cada unidad.');
       if (entries.some((entry) => !entry.companyId || !companies.some((company) => company.id === entry.companyId))) throw new Error('Selecciona una empresa activa para cada serie.');

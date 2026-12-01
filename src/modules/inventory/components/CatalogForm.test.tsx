@@ -133,19 +133,20 @@ it('prepares a model without name or SKU, leaving its code generation to the bac
   expect(createCatalogItem).not.toHaveBeenCalled();
 });
 
-it('keeps the optional code for quantity tracking in a prepared model', async () => {
+it('hides the optional product code in prepared mode even for quantity tracking', async () => {
   const onPrepare = vi.fn();
   const user = userEvent.setup();
   render(<CatalogForm categories={[category]} onSaved={vi.fn()} onPrepare={onPrepare} />);
   await user.selectOptions(screen.getByLabelText('Cómo registrar las unidades'), 'false');
-  expect(screen.getByLabelText('Código de producto (opcional)')).toBeInTheDocument();
+  expect(screen.queryByLabelText(/Código de producto/)).not.toBeInTheDocument();
   await fillGeneral(user, category.id);
   await user.click(screen.getByRole('button', { name: 'Continuar con el ingreso' }));
-  expect(onPrepare).toHaveBeenCalledWith(expect.objectContaining({ sku: 'CODE-X', isSerialized: false }));
+  expect(onPrepare).toHaveBeenCalledWith(expect.objectContaining({ isSerialized: false }));
+  expect(onPrepare).toHaveBeenCalledWith(expect.not.objectContaining({ sku: expect.anything() }));
   expect(createCatalogItem).not.toHaveBeenCalled();
 });
 
-it('omits a previously entered code when switching a prepared model to serialized tracking', async () => {
+it('keeps omitting product code when switching a prepared model back to serialized tracking', async () => {
   const onPrepare = vi.fn();
   const user = userEvent.setup();
   render(<CatalogForm categories={[category]} onSaved={vi.fn()} onPrepare={onPrepare} />);

@@ -81,15 +81,18 @@ it('assigns each series and each quantity line to its company in one receipt', a
     result.current.setModel({ kind: 'existing', item: product });
     result.current.setQuantity('2');
     result.current.setSerialEntries([
-      { serialNumber: 'sn-a', color: 'Negro', companyId: company.id },
-      { serialNumber: 'sn-b', color: '', companyId: other.id },
+      { serialNumber: 'sn-a', color: '  negro  ', companyId: company.id },
+      { serialNumber: 'sn-b', color: '  gris   ESPACIAL ', companyId: other.id },
+      { serialNumber: 'sn-c', color: '   ', companyId: company.id },
     ]);
+    result.current.setQuantity('3');
   });
   await act(async () => result.current.prepare());
   await act(async () => result.current.confirm());
-  expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: productId, quantity: 2, hasSerialNumbers: true, serialEntries: [
+  expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: productId, quantity: 3, hasSerialNumbers: true, serialEntries: [
     { serialNumber: 'SN-A', color: 'Negro', companyId: company.id },
-    { serialNumber: 'SN-B', companyId: other.id },
+    { serialNumber: 'SN-B', color: 'Gris espacial', companyId: other.id },
+    { serialNumber: 'SN-C', companyId: company.id },
   ] }] });
   act(() => result.current.reset());
   act(() => {

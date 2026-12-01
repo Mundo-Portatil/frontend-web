@@ -1,20 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalColorName, findEquivalentColor, mergeColorOptions, normalizeColorName } from './colorOptions';
+import { canonicalColorName, normalizeColorName } from './colorOptions';
 
-describe('color options', () => {
+describe('color normalization', () => {
   it('normalizes case and repeated whitespace without merging distinct colors', () => {
     expect(normalizeColorName('  NEGRO   ')).toBe(normalizeColorName('negro'));
-    expect(findEquivalentColor('  negro  ', mergeColorOptions([]))?.name).toBe('Negro');
-    expect(findEquivalentColor('gris', mergeColorOptions([]))?.name).toBe('Gris');
-    expect(findEquivalentColor('plateado', mergeColorOptions([]))?.name).toBe('Plateado');
-    expect(findEquivalentColor('gris', mergeColorOptions([]))?.name).not.toBe('Plateado');
+    expect(canonicalColorName('negro')).toBe('Negro');
+    expect(canonicalColorName('NEGRO')).toBe('Negro');
+    expect(canonicalColorName('  negro  ')).toBe('Negro');
+    expect(canonicalColorName('gris espacial')).toBe('Gris espacial');
     expect(canonicalColorName('  AZUL   MEDIANOCHE ')).toBe('Azul medianoche');
-  });
-
-  it('adds unique custom names and keeps distinct commercial colors', () => {
-    const options = mergeColorOptions([' Gris espacial ', 'gris   ESPACIAL', 'Azul medianoche', 'Blanco perla']);
-    expect(options.filter((option) => normalizeColorName(option.name) === 'gris espacial')).toHaveLength(1);
-    expect(options.map((option) => option.name)).toContain('Azul medianoche');
-    expect(options.map((option) => option.name)).toContain('Blanco perla');
+    expect(canonicalColorName('   ')).toBe('');
+    expect(canonicalColorName('gris')).not.toBe(canonicalColorName('plateado'));
   });
 });

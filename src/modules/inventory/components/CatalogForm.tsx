@@ -52,14 +52,15 @@ export function CatalogForm({ categories, initialItem, onSaved, onPrepare, onTra
   // Categories have no reliable product-kind discriminator; optional details stay available to every model.
   const showTechnicalFields = true;
   const effectiveSecondHand = editing ? secondHand : serialized && secondHand;
-  const showCatalogCode = editing || !onPrepare || !serialized;
+  // Backend auto-generates SKU (`MP-CAT-XXXXXX`) during intake regardless of tracking mode.
+  const showCatalogCode = editing || !onPrepare;
 
   function changeTracking(next: boolean) {
     if (editing || next === serialized) return;
     setSerialized(next);
     setSecondHand(false);
     setError(null);
-    if (onPrepare && next) setFields((current) => ({ ...current, sku: '' }));
+    if (onPrepare) setFields((current) => ({ ...current, sku: '' }));
     onTrackingChange?.(next);
   }
 
@@ -151,8 +152,8 @@ export function CatalogForm({ categories, initialItem, onSaved, onPrepare, onTra
   }
 
   return (
-    <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
-      <h2 ref={headingRef} tabIndex={-1} className="rounded text-lg font-semibold text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">{editing ? 'Editar producto' : onPrepare ? 'Datos del modelo nuevo' : 'Registrar producto'}</h2>
+    <section className={onPrepare ? 'min-w-0 pt-2' : 'min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5'}>
+      <h2 ref={headingRef} tabIndex={-1} className={onPrepare ? 'rounded text-base font-semibold text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500' : 'rounded text-lg font-semibold text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500'}>{editing ? 'Editar producto' : onPrepare ? 'Datos del modelo nuevo' : 'Registrar producto'}</h2>
       <p className="mt-1 text-sm text-slate-500">Datos del modelo. Las unidades se registran al ingresar mercancía.</p>
       {error && <div className="mt-3"><Notification kind="error">{error}</Notification></div>}
       <form ref={formRef} onSubmit={(event) => void submit(event)} noValidate className="mt-4">
