@@ -1,4 +1,5 @@
 import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRouter } from './index';
@@ -341,4 +342,19 @@ it.each([ADMIN, VENDEDOR, TECNICO])('keeps existing component relationships cons
   renderAt('/inventory/components');
   expect(await screen.findByRole('heading', { name: 'Buscar equipo o pieza' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Acoplar componentes' })).not.toBeInTheDocument();
+});
+
+it.each([ADMIN, { ...ADMIN, role: 'ENCARGADO_ALMACEN' as const }])('navigates from merchandise inbound to billing companies without losing session for $role', async (sessionUser) => {
+  const user = userEvent.setup();
+  vi.mocked(locationService.listActiveLocations).mockResolvedValue([
+    { id: 'central', name: 'Principal', type: 'ALMACEN_CENTRAL', active: true, createdAt: '' },
+  ]);
+  useAuthStore.setState({ status: 'authenticated', user: sessionUser });
+  renderAt('/inventory/inbound');
+  const manageLink = await screen.findByRole('link', { name: 'Gestionar empresas de facturación' });
+  expect(manageLink).not.toHaveAttribute('target', '_blank');
+  await user.click(manageLink);
+  expect(await screen.findByRole('heading', { name: 'Empresas de facturación', level: 1 })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Registrar empresa de facturación' })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Iniciar sesión' })).not.toBeInTheDocument();
 });

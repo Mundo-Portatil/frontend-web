@@ -100,7 +100,11 @@ function MerchandiseInboundForm() {
           <h2 className="text-lg font-semibold text-slate-900">Registrar mercancía</h2>
           {intake.warehouse && <p className="mt-1 text-sm text-slate-600">Destino: {intake.warehouse.name} · Almacén Central</p>}
         </div>
-        <Link className={`${SECONDARY_BUTTON_CLASS} inline-flex`} to={ROUTES.inventoryCompanies} target="_blank" rel="noopener noreferrer">Gestionar empresas de facturación</Link>
+        <Can roles={['ADMIN', 'ENCARGADO_ALMACEN']}>
+          <Link className={`${SECONDARY_BUTTON_CLASS} inline-flex`} to={ROUTES.inventoryCompanies}>
+            Gestionar empresas de facturación
+          </Link>
+        </Can>
       </header>
       {intake.loading && <LoadingState message="Preparando el ingreso…" />}
       {intake.referenceError && (

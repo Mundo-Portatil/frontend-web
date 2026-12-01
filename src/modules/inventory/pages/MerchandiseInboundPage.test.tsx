@@ -36,13 +36,13 @@ beforeEach(() => {
 });
 function mount() { return render(<MemoryRouter><MerchandiseInboundPage /></MemoryRouter>); }
 
-it('opens billing company management in a separate tab from the intake form', async () => {
+it('navigates to billing company management inside the active session without opening a blank tab', async () => {
   mount();
   await screen.findByText(/Destino: Principal/);
   const link = screen.getByRole('link', { name: 'Gestionar empresas de facturación' });
   expect(link).toHaveAttribute('href', '/inventory/companies');
-  expect(link).toHaveAttribute('target', '_blank');
-  expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  expect(link).not.toHaveAttribute('target', '_blank');
+  expect(link).not.toHaveAttribute('rel');
   expect(screen.getByRole('heading', { name: 'Registrar mercancía' })).toBeInTheDocument();
 });
 
