@@ -1,5 +1,5 @@
 import { asAppError } from '../../../services/api/errors';
-import type { CatalogDetail, CatalogPageResult, CatalogQuery } from '../catalogModels';
+import { getLocationStockCount, getTotalStockCount, type CatalogDetail, type CatalogItem, type CatalogPageResult, type CatalogQuery } from '../catalogModels';
 import type { HardwareItem } from '../hardwareModels';
 import { listCatalog, getCatalogDetail } from './catalogService';
 import { scanHardware } from './hardwareItemService';
@@ -12,6 +12,29 @@ export interface CatalogSearchResult {
   unitError?: string;
 }
 
+function enrichModelFromDetail(detail: CatalogDetail, locationId?: string): CatalogItem {
+  const centralStock = detail.stockSummary
+    .filter((row) => row.locationType === 'ALMACEN_CENTRAL')
+    .reduce((sum, row) => sum + getLocationStockCount(detail, row), 0);
+  const puestosStock = detail.stockSummary
+    .filter((row) => row.locationType === 'PUESTO')
+    .reduce((sum, row) => sum + getLocationStockCount(detail, row), 0);
+  const totalStock = locationId
+    ? (() => {
+        const row = detail.stockSummary.find((location) => location.locationId === locationId);
+        return row ? getLocationStockCount(detail, row) : 0;
+      })()
+    : getTotalStockCount(detail);
+
+  return {
+    ...detail.item,
+    categoryName: detail.item.categoryName ?? detail.categoryName,
+    totalStock: detail.item.totalStock ?? totalStock,
+    centralStock: detail.item.centralStock ?? centralStock,
+    puestosStock: detail.item.puestosStock ?? puestosStock,
+  };
+}
+
 /** Resolve a series through its catalogId, never by copying the unit into the catalogue. */
 export async function searchCatalog(query: CatalogQuery, searchUnits: boolean, signal: AbortSignal): Promise<CatalogSearchResult> {
   if (!searchUnits || !query.search) return { result: await listCatalog(query, signal) };
@@ -21,7 +44,7 @@ export async function searchCatalog(query: CatalogQuery, searchUnits: boolean, s
   if (signal.aborted) throw new DOMException('Search cancelled', 'AbortError');
   if (scan.status === 'fulfilled') {
     const detail = await getCatalogDetail(scan.value.catalogId, signal);
-    const model = detail.item;
+    const model = enrichModelFromDetail(detail, query.locationId);
     const matches = (!query.categoryId || model.categoryId === query.categoryId)
       && (query.active === undefined || model.active === query.active);
     const page = query.page ?? 1;

@@ -14,7 +14,7 @@ export function validateTransferDraft(draft: TransferDraft, locations: Location[
   if (!route) return 'Selecciona una ruta válida entre el almacén central y un puesto activo.';
   if (!draft.serials.length && !draft.quantities.length) return 'Agrega al menos un producto.';
   if (new Set(draft.serials.map(item => item.id)).size !== draft.serials.length || new Set(draft.quantities.map(line => line.catalog.id)).size !== draft.quantities.length) return 'Hay productos repetidos. Revisa la selección.';
-  if (draft.serials.some(item => item.locationId !== route.from.id || item.status !== 'EN_STOCK' || item.parentChassisId)) return 'Una unidad no está disponible para salir de este origen.';
+  if (draft.serials.some(item => item.locationId !== route.from.id || item.status !== 'EN_STOCK')) return 'Una unidad no está disponible para salir de este origen.';
   if (draft.quantities.some(line => line.catalog.isSerialized || !line.catalog.active || !Number.isInteger(line.quantity) || line.quantity <= 0 || line.available === null || line.quantity > line.available)) return 'Revisa las cantidades y la disponibilidad en el origen.';
   return null;
 }

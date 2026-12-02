@@ -38,15 +38,6 @@ export function TransferLinesList({
                 <p className="text-xs text-slate-500">
                   {item.isSecondHand ? 'Segunda mano' : 'Nuevo'}
                 </p>
-                {item.components?.length ? (
-                  <ul className="mt-1 text-xs text-slate-500">
-                    {item.components.map((component) => (
-                      <li key={component.id}>
-                        {component.catalogName || 'Componente'} · {component.serialNumber}
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
               </div>
               <button
                 type="button"

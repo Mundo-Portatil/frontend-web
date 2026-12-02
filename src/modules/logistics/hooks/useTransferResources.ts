@@ -56,7 +56,7 @@ export function useSerializedLookup() {
       }
       if (controller.signal.aborted) return null;
       if (existingIds.includes(item.id)) { setError('Esta unidad ya está agregada.'); return null; }
-      if (item.locationId !== originId || item.status !== 'EN_STOCK' || item.parentChassisId) { setError('La unidad no está disponible para salir de este origen.'); return null; }
+      if (item.locationId !== originId || item.status !== 'EN_STOCK') { setError('La unidad no está disponible para salir de este origen.'); return null; }
       return item;
     } catch (cause) { if (!controller.signal.aborted) setError(asAppError(cause).message); return null; }
     finally { if (!controller.signal.aborted) setLoading(false); }

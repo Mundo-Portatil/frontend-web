@@ -4,11 +4,12 @@ import { createCatalogItem, getCatalogDetail, listCatalog, updateCatalogItem } f
 vi.mock('../../../services/api/axiosInstance', () => ({ apiClient: { get: vi.fn(), post: vi.fn(), patch: vi.fn() } }));
 const wireItem = { id: 'p', sku: 'MP-CAT-ABC123', brand: 'Acer', model: 'Aspire 5', categoryId: 'category', basePrice: 2350, minStockThreshold: 2, isSerialized: true, isSecondHand: false, active: true, processor: null, ramCapacity: null, storageCapacity: null, gpu: null, screenSize: null, createdAt: '' };
 beforeEach(() => vi.clearAllMocks());
-it('sends the real query and derives a display label without requiring a name field', async () => {
-  const result = { items: [wireItem], total: 80, page: 2, limit: 50 };
+it('sends the real query including locationId and preserves server stock totals and categoryName', async () => {
+  const wireWithStock = { ...wireItem, categoryName: 'Portátiles', totalStock: 7, centralStock: 5, puestosStock: 2 };
+  const result = { items: [wireWithStock], total: 80, page: 2, limit: 50 };
   vi.mocked(apiClient.get).mockResolvedValue({ data: result });
-  const query = { active: false, categoryId: 'id', search: 'acer', page: 2, limit: 50 };
-  expect(await listCatalog(query)).toEqual({ ...result, items: [{ ...wireItem, name: 'Acer Aspire 5' }] });
+  const query = { active: false, categoryId: 'id', locationId: 'loc-1', search: 'acer', page: 2, limit: 50 };
+  expect(await listCatalog(query)).toEqual({ ...result, items: [{ ...wireWithStock, name: 'Acer Aspire 5' }] });
   expect(apiClient.get).toHaveBeenCalledWith('/catalog', { params: query, signal: undefined });
 });
 it('preserves the official stock summary instead of adding serialized counts again', async () => {
@@ -25,10 +26,10 @@ it('creates without name or a required SKU and propagates API conflicts', async 
   expect(apiClient.post).toHaveBeenCalledWith('/catalog', { brand: 'Acer', model: 'Aspire 5', categoryId: 'category', basePrice: 2350 });
   await expect(createCatalogItem(payload)).rejects.toEqual({ status: 409 });
 });
-it('updates only supported descriptive fields and never sends UI name, SKU or tracking changes', async () => {
-  const payload = { brand: 'Acer nuevo', ramCapacity: '32 GB', name: 'Stale display label', sku: 'Other code', isSerialized: false };
-  vi.mocked(apiClient.patch).mockResolvedValueOnce({ data: { ...wireItem, brand: 'Acer nuevo', ramCapacity: '32 GB' } }).mockRejectedValueOnce({ status: 403 });
-  expect(await updateCatalogItem('item', payload)).toMatchObject({ name: 'Acer nuevo Aspire 5', ramCapacity: '32 GB' });
-  expect(apiClient.patch).toHaveBeenCalledWith('/catalog/item', { brand: 'Acer nuevo', ramCapacity: '32 GB' });
+it('updates supported catalog fields including sku and tracking while stripping UI-only name', async () => {
+  const payload = { brand: 'Acer nuevo', ramCapacity: '32 GB', name: 'Stale display label', sku: 'NB-ACER-V2', isSerialized: false };
+  vi.mocked(apiClient.patch).mockResolvedValueOnce({ data: { ...wireItem, sku: 'NB-ACER-V2', brand: 'Acer nuevo', ramCapacity: '32 GB', isSerialized: false } }).mockRejectedValueOnce({ status: 403 });
+  expect(await updateCatalogItem('item', payload)).toMatchObject({ name: 'Acer nuevo Aspire 5', sku: 'NB-ACER-V2', ramCapacity: '32 GB', isSerialized: false });
+  expect(apiClient.patch).toHaveBeenCalledWith('/catalog/item', { sku: 'NB-ACER-V2', brand: 'Acer nuevo', ramCapacity: '32 GB', isSerialized: false });
   await expect(updateCatalogItem('item', payload)).rejects.toEqual({ status: 403 });
 });

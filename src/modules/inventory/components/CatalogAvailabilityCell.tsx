@@ -1,4 +1,4 @@
-import type { AvailabilityDisplay } from '../hooks/useCatalogAvailability';
+import type { AvailabilityDisplay } from '../catalogModels';
 
 interface CatalogAvailabilityCellProps {
   itemName: string;
@@ -6,11 +6,13 @@ interface CatalogAvailabilityCellProps {
 }
 
 /**
- * Renders the confirmed availability state without ever showing a premature
- * zero. The loading skeleton is hidden from assistive technology, which gets
- * an explicit status message instead.
+ * Renders the confirmed availability count cleanly. Missing or invalid totals
+ * render an explicit error state rather than an invented zero.
  */
-export function CatalogAvailabilityCell({ itemName, display }: CatalogAvailabilityCellProps) {
+export function CatalogAvailabilityCell({
+  itemName,
+  display,
+}: CatalogAvailabilityCellProps) {
   if (display.status === 'loading') {
     return (
       <span className="inline-flex items-center gap-2">
@@ -25,7 +27,7 @@ export function CatalogAvailabilityCell({ itemName, display }: CatalogAvailabili
   }
 
   if (display.status === 'empty') {
-    return <span className="text-xs text-slate-600">Sin existencias</span>;
+    return <span className="font-semibold tabular-nums text-slate-500">0</span>;
   }
 
   return <span className="font-semibold tabular-nums text-slate-900">{display.quantity}</span>;

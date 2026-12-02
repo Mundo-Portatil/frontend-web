@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { InventoryPage } from './InventoryPage';
 import { useAuthStore } from '../../../stores/authStore';
+import { useLocationStore } from '../../../stores/locationStore';
 import { listCatalog, getCatalogDetail } from '../services/catalogService';
 import { listCategories } from '../services/categoryService';
 import { scanHardware } from '../services/hardwareItemService';
@@ -14,10 +15,11 @@ vi.mock('../services/catalogService', () => ({ listCatalog: vi.fn(), getCatalogD
 vi.mock('../services/categoryService', () => ({ listCategories: vi.fn() }));
 vi.mock('../services/hardwareItemService', () => ({ scanHardware: vi.fn() }));
 const product = { id: 'p', name: 'Lenovo Legion', brand: 'Lenovo', model: 'Legion', categoryId: 'laptops', sku: 'NB', isSerialized: true, active: true } as CatalogItem;
-const unit = { id: 'unit', catalogId: 'p', serialNumber: 'PF3A8K2M', locationId: 'central', locationName: 'Almacén central', status: 'EN_STOCK', parentChassisId: null, costPrice: null, salePrice: null, createdAt: '', updatedAt: '', components: [] } satisfies HardwareItem;
+const unit = { id: 'unit', catalogId: 'p', serialNumber: 'PF3A8K2M', locationId: 'central', locationName: 'Almacén central', status: 'EN_STOCK', costPrice: null, salePrice: null, createdAt: '', updatedAt: '' } satisfies HardwareItem;
 const empty = { items: [], page: 1, limit: 50, total: 0 };
 beforeEach(() => {
   vi.resetAllMocks();
+  useLocationStore.getState().reset();
   useAuthStore.setState({ status: 'authenticated', user: { id: 'admin', email: 'a@mp.pe', name: 'Ana', role: 'ADMIN', active: true } });
   vi.mocked(listCategories).mockResolvedValue([{ id: 'laptops', name: 'Laptops', active: true, description: null, createdAt: '' }]);
   vi.mocked(listCatalog).mockResolvedValue(empty);
@@ -96,4 +98,23 @@ it('keeps the unified product view read-only for sellers', async () => {
   mount(); await screen.findByText('Lenovo Legion');
   expect(screen.getByRole('button', { name: 'Ver ficha de Lenovo Legion' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Editar Lenovo Legion' })).not.toBeInTheDocument();
+});
+
+it('resolves location-specific stock when scanning a serial with an active location selected', async () => {
+  useLocationStore.setState({ activeLocation: { id: 'puesto-102', name: 'Puesto 102', type: 'PUESTO', active: true, createdAt: '' } });
+  vi.mocked(scanHardware).mockResolvedValue({ ...unit, locationId: 'puesto-102', locationName: 'Puesto 102' });
+  vi.mocked(getCatalogDetail).mockResolvedValue({
+    item: product,
+    totalStockOverall: 5,
+    categoryName: 'Laptops',
+    stockSummary: [
+      { locationId: 'central', locationName: 'Central', locationType: 'ALMACEN_CENTRAL', serializedCount: 4, quantityCount: 4, totalAvailable: 4 },
+      { locationId: 'puesto-102', locationName: 'Puesto 102', locationType: 'PUESTO', serializedCount: 1, quantityCount: 1, totalAvailable: 1 },
+    ],
+  });
+  mount();
+  enter('PF3A8K2M');
+  const row = (await screen.findByText('Serie encontrada: PF3A8K2M')).closest('tr')!;
+  expect(await within(row).findByRole('cell', { name: '1' })).toBeInTheDocument();
+  expect(getCatalogDetail).toHaveBeenCalledTimes(1);
 });

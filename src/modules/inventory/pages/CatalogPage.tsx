@@ -16,13 +16,13 @@ import {
 } from '../../../utils/formStyles';
 import { useCategories } from '../hooks/useCategories';
 import { useCatalog } from '../hooks/useCatalog';
-import { getAvailabilityDisplay, useCatalogAvailability } from '../hooks/useCatalogAvailability';
 import { useLocationStore } from '../../../stores/locationStore';
 import { CatalogAvailabilityCell } from '../components/CatalogAvailabilityCell';
 import { CatalogForm } from '../components/CatalogForm';
 import { CatalogDetailPanel } from '../components/CatalogDetailPanel';
 import { InventoryBadge } from '../components/InventoryBadge';
-import type { CatalogItem } from '../catalogModels';
+import { getCatalogItemAvailabilityDisplay, type CatalogItem } from '../catalogModels';
+import type { ItemStatus } from '../hardwareModels';
 
 const COLUMNS = [
   'Producto',
@@ -34,7 +34,7 @@ const COLUMNS = [
   'Acciones',
 ] as const;
 
-const UNIT_STATUS = { EN_STOCK: 'En stock', VENDIDO: 'Vendido', SEGUNDA_MANO_PENDIENTE: 'Segunda mano pendiente', EN_GARANTIA: 'En garantía', DE_BAJA: 'De baja' } as const;
+const UNIT_STATUS: Record<ItemStatus, string> = { EN_STOCK: 'En stock', VENDIDO: 'Vendido', EN_GARANTIA: 'En garantía', DE_BAJA: 'De baja' };
 
 interface CatalogPageProps { mode?: 'manage' | 'consult'; searchUnits?: boolean }
 
@@ -42,7 +42,8 @@ export function CatalogPage({ mode = 'manage', searchUnits = false }: CatalogPag
   const managing = mode === 'manage';
   const [searchInput, setSearchInput] = useState('');
   const categories = useCategories();
-  const { query, setQuery, result, loading, error, reload, cancelPending, applySearch: commitSearch, unit, detail, unitError } = useCatalog(searchUnits);
+  const activeLocation = useLocationStore((state) => state.activeLocation);
+  const { query, setQuery, result, loading, error, reload, cancelPending, applySearch: commitSearch, unit, detail, unitError } = useCatalog(searchUnits, activeLocation?.id);
   const pendingTerm = searchInput.trim() !== (query.search ?? '');
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   function applySearch(value: string) {
@@ -56,8 +57,6 @@ export function CatalogPage({ mode = 'manage', searchUnits = false }: CatalogPag
     return () => { if (searchTimer.current) clearTimeout(searchTimer.current); };
   }, [searchInput, commitSearch]);
   useBarcodeScanner((value) => { cancelPending(); setSearchInput(value); applySearch(value); }, searchUnits);
-  const activeLocation = useLocationStore((state) => state.activeLocation);
-  const availability = useCatalogAvailability(result.items, !loading && !error && !pendingTerm, detail);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
@@ -68,11 +67,6 @@ export function CatalogPage({ mode = 'manage', searchUnits = false }: CatalogPag
   const [detailRevision, setDetailRevision] = useState(0);
   const createTriggerRef = useRef<HTMLButtonElement>(null);
   const restoreCreateFocus = useRestoreFocus(showCreate, createTriggerRef);
-  const availabilityPending =
-    !loading && !error && result.items.some((item) => availability.entries[item.id] === undefined);
-  const availabilityError = result.items.some(
-    (item) => availability.entries[item.id]?.status === 'error',
-  );
 
   function closeCreate() {
     setShowCreate(false);
@@ -106,6 +100,7 @@ export function CatalogPage({ mode = 'manage', searchUnits = false }: CatalogPag
               key={`${editingItem?.id ?? 'new'}-${createKey}`}
               categories={categories.items}
               initialItem={editingItem}
+              hasPhysicalStock={editingItem.totalStock === undefined || editingItem.totalStock > 0}
               onCancel={closeCreate}
               onBusyChange={(value) => { formPending.current = value; setFormBusy(value); }}
               onSaved={() => {
@@ -123,7 +118,7 @@ export function CatalogPage({ mode = 'manage', searchUnits = false }: CatalogPag
       {message && <Notification kind="success">{message}</Notification>}
 
       {selectedId && (
-        <CatalogDetailPanel key={`${selectedId}-${detailRevision}`} id={selectedId} initialDetail={availability.entries[selectedId]?.status === 'ready' ? availability.entries[selectedId].detail : undefined} onClose={() => setSelectedId(null)} />
+        <CatalogDetailPanel key={`${selectedId}-${detailRevision}`} id={selectedId} initialDetail={detail?.item.id === selectedId ? detail : undefined} onClose={() => setSelectedId(null)} />
       )}
 
       <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
@@ -133,16 +128,6 @@ export function CatalogPage({ mode = 'manage', searchUnits = false }: CatalogPag
             <p className="mt-1 text-sm text-slate-600">{activeLocation ? `Cantidades en ${activeLocation.name}` : 'Cantidad total en ubicaciones activas'}</p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {availabilityPending && (
-              <span className="text-xs text-slate-500" role="status">
-                Actualizando cantidades…
-              </span>
-            )}
-            {availabilityError && (
-              <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={availability.retry}>
-                Reintentar cantidades
-              </button>
-            )}
             <button className={SECONDARY_BUTTON_CLASS} disabled={loading} onClick={reload}>
               Recargar catálogo
             </button>
@@ -269,8 +254,9 @@ export function CatalogPage({ mode = 'manage', searchUnits = false }: CatalogPag
                           {unit?.catalogId === item.id && <div className="mt-2 space-y-1 text-xs text-slate-600"><p className="break-all font-medium text-slate-700">Serie encontrada: {unit.serialNumber}</p><p>{unit.locationName ?? 'Ubicación no disponible'} · {UNIT_STATUS[unit.status]}</p></div>}
                         </td>
                         <td className="px-3 py-2 text-slate-700">
-                          {categories.items.find((category) => category.id === item.categoryId)
-                            ?.name ?? '—'}
+                          {item.categoryName ??
+                            categories.items.find((category) => category.id === item.categoryId)?.name ??
+                            '—'}
                         </td>
                         <td className="px-3 py-2 text-slate-700">
                           {item.isSerialized ? 'Por serie' : 'Por cantidad'}
@@ -279,10 +265,7 @@ export function CatalogPage({ mode = 'manage', searchUnits = false }: CatalogPag
                         <td className="px-3 py-2">
                           <CatalogAvailabilityCell
                             itemName={item.name}
-                            display={getAvailabilityDisplay(
-                              availability.entries[item.id],
-                              activeLocation?.id,
-                            )}
+                            display={getCatalogItemAvailabilityDisplay(item)}
                           />
                         </td>
                         <td className="px-3 py-2">

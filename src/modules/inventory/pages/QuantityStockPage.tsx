@@ -1,4 +1,5 @@
 import { useAuthStore } from '../../../stores/authStore';
+import { Can } from '../../../components/guards/Can';
 import { StatusIndicator } from '../../../components/status/StatusIndicator';
 import { useEffect, useRef, useState } from 'react';
 import { EmptyState } from '../../../components/feedback/EmptyState';
@@ -13,33 +14,21 @@ import {
 } from '../../../utils/formStyles';
 import { listLocations } from '../../foundation/locations/services/locationService';
 import type { Location } from '../../foundation/locations/models';
+import type { Company } from '../../foundation/companies/models';
+import { listCompanies } from '../../foundation/companies/services/companyService';
 import { listCategories } from '../services/categoryService';
 import type { Category } from '../models';
-import type { QuantityStockQuery } from '../quantityModels';
+import type { QuantityStock, QuantityStockQuery } from '../quantityModels';
 import { useQuantityStock } from '../hooks/useQuantityStock';
 import { CatalogProductPicker } from '../components/CatalogProductPicker';
+import { QuantityStockEditor } from '../components/QuantityStockEditor';
 import { listHardwareUnits } from '../services/hardwareReadService';
 import { getCatalogDetail } from '../services/catalogService';
 import type { HardwareListResult } from '../hardwareReadModels';
 import type { CatalogItem } from '../catalogModels';
 
-interface UnifiedStockRow {
-  id: string;
-  catalogId: string;
-  catalogBrand?: string;
-  catalogModel?: string;
-  catalogName?: string;
-  catalogSku?: string;
-  locationId: string;
-  locationName?: string;
+interface UnifiedStockRow extends QuantityStock {
   controlType?: 'serial' | 'quantity';
-  quantity: number;
-  costPrice: number | null;
-  salePrice: number | null;
-  minStockThreshold?: number;
-  isLowStock?: boolean;
-  updatedAt: string;
-
 }
 
 export function QuantityStockPage() {
@@ -59,6 +48,10 @@ export function QuantityStockPage() {
   // Serial units modal state
   const [activeUnitsRow, setActiveUnitsRow] = useState<UnifiedStockRow | null>(null);
   const unitsCloseButtonRef = useRef<HTMLButtonElement>(null);
+  const [editingStockRow, setEditingStockRow] = useState<UnifiedStockRow | null>(null);
+  const [companies, setCompanies] = useState<Company[]>([]);
+  const [editLoadError, setEditLoadError] = useState<string | null>(null);
+  const [stockFeedback, setStockFeedback] = useState<string | null>(null);
 
   // Catalog item lookup cache for serialized products to resolve brand/model/sku/price
   const catalogCacheRef = useRef<Record<string, CatalogItem>>({});
@@ -94,7 +87,7 @@ export function QuantityStockPage() {
     };
   }, [referenceRevision]);
 
-  // Read official model/location balances; individual units are queried only on demand.
+  // Read official model/location balances; fetch catalog metadata only as fallback when omitted by the API.
   useEffect(() => {
     const controller = new AbortController();
     if (catalogOwner.current !== identity) {
@@ -102,7 +95,18 @@ export function QuantityStockPage() {
       catalogCacheRef.current = {};
       setCatalogCache({}); setCatalogFailures({});
     }
-    const ids = [...new Set(data.items.map(item => item.catalogId))].filter(id => !catalogCacheRef.current[id]);
+    const ids = [
+      ...new Set(
+        data.items
+          .filter(
+            (item) =>
+              (item.isSerialized === undefined || (!item.catalogBrand && !item.catalogModel))
+              && !catalogCacheRef.current[item.catalogId],
+          )
+          .map((item) => item.catalogId),
+      ),
+    ];
+    if (!ids.length) return () => controller.abort();
     let next = 0;
     async function worker() {
       while (!controller.signal.aborted && next < ids.length) {
@@ -127,7 +131,7 @@ export function QuantityStockPage() {
     const controller = new AbortController();
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setUnitsResult(null); setUnitsError(null);
-    void listHardwareUnits({ catalogItemId: activeUnitsRow.catalogId, locationId: activeUnitsRow.locationId, status: 'EN_STOCK', onlyParents: true, page: unitsPage, limit: 50 }, controller.signal)
+    void listHardwareUnits({ catalogItemId: activeUnitsRow.catalogId, locationId: activeUnitsRow.locationId, status: 'EN_STOCK', page: unitsPage, limit: 50 }, controller.signal)
       .then(result => { if (!controller.signal.aborted) setUnitsResult(result); })
       .catch(error => { if (!controller.signal.aborted) setUnitsError(asAppError(error)); });
     return () => controller.abort();
@@ -159,19 +163,35 @@ export function QuantityStockPage() {
     setCatalogCache({}); setCatalogFailures({});
   }
 
-  const allRows: UnifiedStockRow[] = data.items.map<UnifiedStockRow>(item => ({
-    ...item,
-    catalogBrand: item.catalogBrand ?? catalogCache[item.catalogId]?.brand,
-    catalogModel: item.catalogModel ?? catalogCache[item.catalogId]?.model,
-    catalogSku: item.catalogSku ?? catalogCache[item.catalogId]?.sku,
-    controlType: catalogCache[item.catalogId] ? (catalogCache[item.catalogId].isSerialized ? 'serial' : 'quantity') : undefined,
-  })).filter(item => (controlType === 'ALL' || item.controlType === (controlType === 'SERIAL' ? 'serial' : 'quantity'))
+  async function startEditQuantityRow(row: UnifiedStockRow) {
+    setStockFeedback(null);
+    setEditLoadError(null);
+    setEditingStockRow(row);
+    if (!companies.length) {
+      try {
+        setCompanies(await listCompanies({ active: true }));
+      } catch (failure) {
+        setEditLoadError(asAppError(failure).message);
+      }
+    }
+  }
+
+  const allRows: UnifiedStockRow[] = data.items.map<UnifiedStockRow>((item) => {
+    const resolvedSerialized = item.isSerialized ?? catalogCache[item.catalogId]?.isSerialized;
+    return {
+      ...item,
+      catalogBrand: item.catalogBrand ?? catalogCache[item.catalogId]?.brand,
+      catalogModel: item.catalogModel ?? catalogCache[item.catalogId]?.model,
+      catalogSku: item.catalogSku ?? catalogCache[item.catalogId]?.sku,
+      controlType: resolvedSerialized !== undefined ? (resolvedSerialized ? 'serial' : 'quantity') : undefined,
+    };
+  }).filter(item => (controlType === 'ALL' || item.controlType === (controlType === 'SERIAL' ? 'serial' : 'quantity'))
     && (!searchQuery.trim() || [item.catalogBrand, item.catalogModel, item.catalogName, item.catalogSku].filter(Boolean).join(' ').toLocaleLowerCase().includes(searchQuery.trim().toLocaleLowerCase())));
 
   const metadataNeededForFilters = (controlType !== 'ALL' || Boolean(searchQuery.trim()))
-    && data.items.some(item => !catalogCache[item.catalogId]);
+    && data.items.some((item) => item.isSerialized === undefined && !catalogCache[item.catalogId]);
   const metadataFailedForFilters = metadataNeededForFilters
-    && data.items.some(item => !catalogCache[item.catalogId] && catalogFailures[item.catalogId]);
+    && data.items.some((item) => item.isSerialized === undefined && !catalogCache[item.catalogId] && catalogFailures[item.catalogId]);
   function retryMetadata() {
     setCatalogFailures({});
     setCatalogRevision(value => value + 1);
@@ -331,6 +351,22 @@ export function QuantityStockPage() {
         </details>
       </section>
 
+      {stockFeedback && <Notification kind="success">{stockFeedback}</Notification>}
+      {editLoadError && <Notification kind="error">{editLoadError}</Notification>}
+      {editingStockRow && (
+        <QuantityStockEditor
+          key={editingStockRow.id}
+          stock={editingStockRow}
+          companies={companies}
+          onCancel={() => setEditingStockRow(null)}
+          onSaved={() => {
+            setEditingStockRow(null);
+            setStockFeedback('Existencias por cantidad actualizadas correctamente.');
+            reloadAll();
+          }}
+        />
+      )}
+
       {error ? (
         <ErrorState error={error} onRetry={reloadAll} />
       ) : loading ? (
@@ -388,7 +424,10 @@ export function QuantityStockPage() {
                           <StatusIndicator>{item.controlType ? (item.controlType === 'serial' ? 'Por serie' : 'Por cantidad') : catalogFailures[item.catalogId] ? 'No disponible' : 'Consultando…'}</StatusIndicator>
                         </td>
                         <td className="px-4 py-3 text-slate-700 whitespace-nowrap">
-                          {item.locationName ?? 'Ubicación no disponible'}
+                          <span>{item.locationName ?? 'Ubicación no disponible'}</span>
+                          {item.companyName && (
+                            <span className="block text-xs text-slate-500">{item.companyName}</span>
+                          )}
                         </td>
                         <td className="px-4 py-3 text-right font-semibold text-slate-900 tabular-nums">
                           {item.quantity}
@@ -406,6 +445,17 @@ export function QuantityStockPage() {
                             >
                               Ver unidades
                             </button>
+                          ) : item.controlType === 'quantity' ? (
+                            <Can roles={['ADMIN', 'ENCARGADO_ALMACEN']} fallback={<span className="text-xs text-slate-400">—</span>}>
+                              <button
+                                type="button"
+                                className={SECONDARY_BUTTON_CLASS}
+                                aria-label={`Editar lote de ${displayName}`}
+                                onClick={() => void startEditQuantityRow(item)}
+                              >
+                                Editar
+                              </button>
+                            </Can>
                           ) : (
                             <span className="text-xs text-slate-400">—</span>
                           )}

@@ -17,15 +17,15 @@ vi.mock('../services/quantityStockService', () => ({ listQuantityStock: vi.fn() 
 vi.mock('../../../services/printer/labelPdfService', () => ({ createLabelsPreviewPages: vi.fn(), downloadLabelsPdf: vi.fn(), printLabelSheets: vi.fn() }));
 const product = { id: 'model', name: 'Logitech M170', sku: 'MO-1', brand: 'Logitech', model: 'M170', isSerialized: false, active: true } as CatalogItem;
 const unit = { id: 'unit-a', serialNumber: 'SN-A', catalogId: 'model', status: 'EN_STOCK', createdAt: '2026-11-10T12:00:00.000Z' } as HardwareItem;
-const label = { hardwareItemId: 'unit-a', barcodeValue: 'SN-A', title: 'Laptop A', specsSummary: '16 GB', locationName: 'Central', price: 1000 };
+const label = { hardwareItemId: 'unit-a', barcodeValue: 'SN-A', title: 'Laptop A', specsSummary: '16 GB', locationName: 'Central', price: 1000, entryDate: '2026-11-10T12:00:00.000Z', color: 'Negro', companyName: 'Mundo Portátil S.A.C.', companyRuc: '20601234567' };
 beforeEach(() => {
   vi.resetAllMocks(); useLocationStore.getState().reset();
   vi.mocked(createLabelsPreviewPages).mockReturnValue(['<svg xmlns="http://www.w3.org/2000/svg"></svg>']);
   vi.mocked(listCatalog).mockResolvedValue({ items: [product], total: 1, page: 1, limit: 50 });
   vi.mocked(listHardwareUnits).mockResolvedValue({ items: [unit], total: 1, page: 1, limit: 50 });
-  vi.mocked(listQuantityStock).mockResolvedValue({ items: [{ id: 'stock', catalogId: 'model', locationId: 'central', locationName: 'Central', quantity: 5, costPrice: null, salePrice: null, updatedAt: '2026-11-25T12:00:00.000Z' }], total: 1, page: 1, limit: 100 });
+  vi.mocked(listQuantityStock).mockResolvedValue({ items: [{ id: 'stock', catalogId: 'model', locationId: 'central', locationName: 'Central', companyId: 'company-1', companyName: 'Mundo Portátil S.A.C.', companyRuc: '20601234567', quantity: 5, costPrice: null, salePrice: null, lastInboundAt: '2026-11-25T12:00:00.000Z', updatedAt: '2026-11-30T12:00:00.000Z' }], total: 1, page: 1, limit: 100 });
   vi.mocked(getBatchLabels).mockResolvedValue([label]);
-  vi.mocked(getModelLabels).mockResolvedValue([{ catalogId: product.id, barcodeValue: product.sku, title: product.name, specsSummary: '', locationName: 'Central', price: null, copyNumber: 1, totalCopies: 1 }]);
+  vi.mocked(getModelLabels).mockResolvedValue([{ catalogId: product.id, barcodeValue: product.sku, title: product.name, specsSummary: '', locationName: 'Central', price: null, copyNumber: 1, totalCopies: 1, entryDate: '2026-11-25T12:00:00.000Z' }]);
 });
 afterEach(() => vi.unstubAllGlobals());
 async function choose(serialized = false) {
@@ -52,7 +52,7 @@ it('offers Brother formats and blocks label generation when quantity stock has n
   expect(getModelLabels).not.toHaveBeenCalled();
   await user.clear(screen.getByLabelText('Número de copias')); await user.type(screen.getByLabelText('Número de copias'), '2');
   await user.click(screen.getByRole('button', { name: 'Descargar PDF' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('no hay una fecha de stock disponible');
+  expect(await screen.findByRole('alert')).toHaveTextContent('no proporcionó la fecha de ingreso');
   expect(getModelLabels).toHaveBeenCalledTimes(1);
   expect(downloadLabelsPdf).not.toHaveBeenCalled(); expect(createLabelsPreviewPages).not.toHaveBeenCalled();
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -77,7 +77,7 @@ it('selects all matching units across pages rather than only the visible page', 
     .mockResolvedValueOnce({ items: [second], total: 2, page: 2, limit: 50 });
   vi.mocked(getBatchLabels).mockResolvedValue([
     label,
-    { ...label, hardwareItemId: second.id, barcodeValue: second.serialNumber },
+    { ...label, hardwareItemId: second.id, barcodeValue: second.serialNumber, entryDate: second.createdAt },
   ]);
   const user = await choose(true);
   await user.click(await screen.findByRole('button', { name: 'Seleccionar todas (51)' }));
@@ -101,8 +101,8 @@ it('reports failed requests and mismatched unit labels without generating a PDF'
   expect(await screen.findByRole('alert')).toHaveTextContent('Sin conexión');
 });
 
-it('retains validated quantity label and stock date without repeating HTTP calls', async () => {
-  const labels = [{ catalogId: product.id, barcodeValue: product.sku, title: product.name, specsSummary: '', locationName: 'Central', price: 100, copyNumber: 1, totalCopies: 1 }];
+it('retains validated quantity label and entryDate without using updatedAt or repeating HTTP calls', async () => {
+  const labels = [{ catalogId: product.id, barcodeValue: product.sku, title: product.name, specsSummary: '', locationName: 'Central', price: 100, copyNumber: 1, totalCopies: 1, entryDate: '2026-11-25T12:00:00.000Z' }];
   vi.mocked(getModelLabels).mockResolvedValue(labels);
   const user = await choose();
   await user.click(screen.getByRole('button', { name: 'Vista previa' }));
@@ -135,12 +135,45 @@ it('searches serials through the server across all model pages and preserves sel
 
 
 it('does not make a preview when the label contract omits ingress date', async () => {
-  vi.mocked(listQuantityStock).mockResolvedValue({ items: [], total: 0, page: 1, limit: 100 });
+  vi.mocked(getModelLabels).mockResolvedValue([{ catalogId: product.id, barcodeValue: product.sku, title: product.name, specsSummary: '', locationName: 'Central', price: null, copyNumber: 1, totalCopies: 1 }]);
   const user = await choose();
   await user.click(screen.getByRole('button', { name: 'Vista previa' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent('no hay una fecha de stock disponible');
+  expect(await screen.findByRole('alert')).toHaveTextContent('no proporcionó la fecha de ingreso');
   expect(createLabelsPreviewPages).not.toHaveBeenCalled();
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+it('allows selecting a billing company when a quantity model has stock from multiple companies', async () => {
+  vi.mocked(listQuantityStock).mockResolvedValue({
+    items: [
+      { id: 's1', catalogId: product.id, locationId: 'central', locationName: 'Central', companyId: 'company-1', companyName: 'Mundo Portátil S.A.C.', companyRuc: '20601234567', quantity: 5, costPrice: null, salePrice: null, updatedAt: '2026-11-30T12:00:00.000Z' },
+      { id: 's2', catalogId: product.id, locationId: 'central', locationName: 'Central', companyId: 'company-2', companyName: 'Importadora Tacna', companyRuc: '20607654321', quantity: 3, costPrice: null, salePrice: null, updatedAt: '2026-11-30T12:00:00.000Z' },
+    ],
+    total: 2,
+    page: 1,
+    limit: 100,
+  });
+  vi.mocked(getModelLabels).mockResolvedValue([{ catalogId: product.id, barcodeValue: product.sku, title: product.name, specsSummary: '', locationName: 'Central', price: null, copyNumber: 1, totalCopies: 1, entryDate: '2026-11-18T09:00:00.000Z', companyId: 'company-2' }]);
+  const user = await choose();
+  const companySelect = await screen.findByLabelText('Empresa de facturación (opcional)');
+  await user.selectOptions(companySelect, 'company-2');
+  await user.click(screen.getByRole('button', { name: 'Vista previa' }));
+  await waitFor(() => expect(getModelLabels).toHaveBeenCalledWith({ catalogId: product.id, copies: 1, companyId: 'company-2' }));
+  expect(createLabelsPreviewPages).toHaveBeenCalledWith([expect.objectContaining({ ingressDate: '2026-11-18T09:00:00.000Z' })], expect.any(Object));
+  await user.click(screen.getByRole('button', { name: 'Cerrar vista previa' }));
+  vi.mocked(getModelLabels).mockResolvedValue([{ catalogId: product.id, barcodeValue: product.sku, title: product.name, specsSummary: '', locationName: 'Central', price: null, copyNumber: 1, totalCopies: 1, entryDate: '2026-11-29T10:00:00.000Z', companyId: 'company-1' }]);
+  await user.selectOptions(companySelect, 'company-1');
+  await user.click(screen.getByRole('button', { name: 'Vista previa' }));
+  await waitFor(() => expect(getModelLabels).toHaveBeenLastCalledWith({ catalogId: product.id, copies: 1, companyId: 'company-1' }));
+  expect(createLabelsPreviewPages).toHaveBeenLastCalledWith([expect.objectContaining({ ingressDate: '2026-11-29T10:00:00.000Z' })], expect.any(Object));
+});
+
+it('prefers entryDate returned by getBatchLabels for serialized units', async () => {
+  vi.mocked(getBatchLabels).mockResolvedValue([{ ...label, entryDate: '2026-12-01T08:00:00.000Z' }]);
+  const user = await choose(true);
+  await user.click(await screen.findByRole('checkbox', { name: /SN-A/ }));
+  await user.click(screen.getByRole('button', { name: 'Vista previa' }));
+  await waitFor(() => expect(createLabelsPreviewPages).toHaveBeenCalledWith([expect.objectContaining({ ingressDate: '2026-12-01T08:00:00.000Z' })], expect.any(Object)));
 });
 
 it('requires a Brother format selection before requesting labels', async () => {
@@ -154,8 +187,7 @@ it('requires a Brother format selection before requesting labels', async () => {
 
 it('includes the actual brand when the commercial name does not already contain it', async () => {
   const named = { ...product, name: 'LOQ', brand: 'Lenovo', model: '15ARP10' };
-  const data = [{ catalogId: named.id, barcodeValue: named.sku, title: 'Old label title', locationName: 'Central', copyNumber: 1, totalCopies: 1 }];
-  vi.mocked(listQuantityStock).mockResolvedValue({ items: [{ id: 'stock', catalogId: named.id, locationId: 'central', locationName: 'Central', quantity: 5, costPrice: null, salePrice: null, updatedAt: '2026-11-25T12:00:00.000Z' }], total: 1, page: 1, limit: 100 });
+  const data = [{ catalogId: named.id, barcodeValue: named.sku, title: 'Old label title', specsSummary: '', locationName: 'Central', copyNumber: 1, totalCopies: 1, entryDate: '2026-11-25T12:00:00.000Z' }];
   vi.mocked(listCatalog).mockResolvedValue({ items: [named], total: 1, page: 1, limit: 50 });
   vi.mocked(getModelLabels).mockResolvedValue(data as Awaited<ReturnType<typeof getModelLabels>>);
   const user = userEvent.setup(); render(<InventoryLabelsPage />);

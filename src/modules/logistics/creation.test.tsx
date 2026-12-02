@@ -35,7 +35,7 @@ const locations: Location[] = [
   { id: 'post', name: 'Puesto 212', type: 'PUESTO', active: true, createdAt: '' },
 ];
 const catalog = { id: 'ram', name: 'Memoria RAM', model: 'RAM', brand: 'Kingston', active: true, isSerialized: false } as CatalogItem;
-const serial = { id: 'unit', serialNumber: 'SN123', catalogId: 'laptop', catalogName: 'Laptop', status: 'EN_STOCK', locationId: 'central', parentChassisId: null } as HardwareItem;
+const serial = { id: 'unit', serialNumber: 'SN123', catalogId: 'laptop', catalogName: 'Laptop', status: 'EN_STOCK', locationId: 'central' } as HardwareItem;
 function draft(): TransferDraft { return { ...emptyTransferDraft(), postId: 'post', quantities: [{ catalog, quantity: 2, available: 5 }] }; }
 function receipt(): TransferDetail {
   return { id: 'transfer', code: 'TR-BACKEND', type: 'DIRECTO', status: 'COMPLETED', fromLocationId: 'central', fromLocationName: 'Almacén', toLocationId: 'post', toLocationName: 'Puesto 212', createdById: 'admin', createdByName: 'Admin', notes: null, createdAt: '', updatedAt: '', itemsCount: 1, items: [{ id: 'line', catalogId: 'ram', hardwareItemId: null, serialNumber: null, quantity: 2, sku: 'RAM', brand: 'Kingston', model: 'RAM' }] };

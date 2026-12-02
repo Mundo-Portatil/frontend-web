@@ -1,21 +1,26 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ROUTES } from '../../../router/routes';
+import { Can } from '../../../components/guards/Can';
 import { LoadingState } from '../../../components/feedback/LoadingState';
 import { ErrorState } from '../../../components/feedback/ErrorState';
 import { EmptyState } from '../../../components/feedback/EmptyState';
+import { Notification } from '../../../components/notifications/Notification';
 import { asAppError, type AppError } from '../../../services/api/errors';
 import { formatDate } from '../../../utils/formatDate';
 import { LABEL_CLASS, SECONDARY_BUTTON_CLASS, TEXT_INPUT_CLASS } from '../../../utils/formStyles';
 import { formatAuditAction } from '../../foundation/audit-logs/actionTranslations';
 import { formatAuditModule } from '../../foundation/audit-logs/moduleTranslations';
+import type { Company } from '../../foundation/companies/models';
+import { listCompanies } from '../../foundation/companies/services/companyService';
 import type { CatalogDetail } from '../catalogModels';
-import type { ItemStatus } from '../hardwareModels';
+import type { HardwareItem, ItemStatus } from '../hardwareModels';
 import type { HardwareLifecycle, HardwareLifecycleEvent, HardwareListResult } from '../hardwareReadModels';
 import { getHardwareLifecycle, listHardwareUnits } from '../services/hardwareReadService';
+import { HardwareUnitEditor } from './HardwareUnitEditor';
 
 const STATUS_LABELS: Record<ItemStatus, string> = {
-  EN_STOCK: 'En stock', VENDIDO: 'Vendido', SEGUNDA_MANO_PENDIENTE: 'Segunda mano pendiente',
+  EN_STOCK: 'En stock', VENDIDO: 'Vendido',
   EN_GARANTIA: 'En garantía', DE_BAJA: 'De baja',
 };
 const DISCLOSURE_CLASS = '-mx-2 w-auto cursor-pointer rounded px-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500';
@@ -51,6 +56,11 @@ function UnitsList({ catalogId, locations }: { catalogId: string; locations: Sto
   const [result, setResult] = useState<HardwareListResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<AppError | null>(null);
+  const [editingUnitId, setEditingUnitId] = useState<string | null>(null);
+  const [companies, setCompanies] = useState<Company[]>([]);
+  const [companiesError, setCompaniesError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+
   useEffect(() => {
     const controller = new AbortController();
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -63,12 +73,27 @@ function UnitsList({ catalogId, locations }: { catalogId: string; locations: Sto
     return () => controller.abort();
   }, [catalogId, locationId, status, page, revision]);
 
+  async function startEdit(unit: HardwareItem) {
+    setFeedback(null);
+    setCompaniesError(null);
+    setEditingUnitId(unit.id);
+    if (!companies.length) {
+      try {
+        setCompanies(await listCompanies({ active: true }));
+      } catch (failure) {
+        setCompaniesError(asAppError(failure).message);
+      }
+    }
+  }
+
   return (
     <section aria-label="Unidades del modelo" className="min-w-0 space-y-3">
       <div className="grid min-w-0 gap-3 sm:grid-cols-2">
         <label className="min-w-0"><span className={LABEL_CLASS}>Ubicación de las unidades</span><select value={locationId} onChange={(event) => { setLocationId(event.target.value); setPage(1); }} className={TEXT_INPUT_CLASS}><option value="">Todas las ubicaciones</option>{locations.map((place) => <option key={place.locationId} value={place.locationId}>{place.locationName}</option>)}</select></label>
         <label className="min-w-0"><span className={LABEL_CLASS}>Estado de las unidades</span><select value={status} onChange={(event) => { setStatus(event.target.value as ItemStatus | ''); setPage(1); }} className={TEXT_INPUT_CLASS}><option value="">Todos los estados</option>{Object.entries(STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       </div>
+      {feedback && <Notification kind="success">{feedback}</Notification>}
+      {companiesError && <Notification kind="error">{companiesError}</Notification>}
       {error ? <ErrorState error={error} onRetry={() => setRevision((value) => value + 1)} /> : loading ? <LoadingState message="Cargando unidades…" /> : result && (
         <>
           {!result.items.length ? <EmptyState message="No hay unidades para estos filtros." /> : <ul className="divide-y divide-slate-100">
@@ -76,12 +101,34 @@ function UnitsList({ catalogId, locations }: { catalogId: string; locations: Sto
               <li key={item.id} className="min-w-0 space-y-2 py-3">
                 <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
                   <p className="break-words text-sm font-semibold text-slate-900">Serie: {item.serialNumber}</p>
-                  <span className="text-xs text-slate-600">{STATUS_LABELS[item.status]}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-slate-600">{STATUS_LABELS[item.status]}</span>
+                    <Can roles={['ADMIN', 'ENCARGADO_ALMACEN']}>
+                      <button
+                        type="button"
+                        className={SECONDARY_BUTTON_CLASS}
+                        aria-label={`Editar unidad ${item.serialNumber}`}
+                        onClick={() => void startEdit(item)}
+                      >
+                        Editar unidad
+                      </button>
+                    </Can>
+                  </div>
                 </div>
                 <p className="break-words text-sm text-slate-600">{locations.find((place) => place.locationId === item.locationId)?.locationName ?? 'Ubicación no disponible'}</p>
                 <UnitOwnershipAndColor item={item} />
-                {item.parentChassisId && <p className="text-xs text-slate-500">Componente asociado a un equipo.</p>}
-                {item.components?.length ? <div className="space-y-2"><p className="text-xs font-medium text-slate-600">Componentes del equipo</p><ul className="divide-y divide-slate-100 rounded-md border border-slate-100">{item.components.map((child) => <li key={child.id} className="min-w-0 space-y-2 p-2"><p className="break-words text-sm font-medium text-slate-700">{child.serialNumber} · {STATUS_LABELS[child.status]}</p><UnitOwnershipAndColor item={child} /></li>)}</ul></div> : null}
+                {editingUnitId === item.id && (
+                  <HardwareUnitEditor
+                    unit={item}
+                    companies={companies}
+                    onCancel={() => setEditingUnitId(null)}
+                    onSaved={(updated) => {
+                      setEditingUnitId(null);
+                      setFeedback(`Unidad ${updated.serialNumber} actualizada correctamente.`);
+                      setRevision((value) => value + 1);
+                    }}
+                  />
+                )}
                 <UnitHistory id={item.id} serial={item.serialNumber} />
               </li>
             ))}

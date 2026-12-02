@@ -10,7 +10,7 @@ describe('label data panel', () => {
     const user = userEvent.setup();
     const id = '123e4567-e89b-42d3-a456-426614174000';
     vi.mocked(getBatchLabels).mockResolvedValue([]);
-    render(<BarcodeLabelsPanel hardwareItem={{ id, serialNumber: 'SN-1', catalogId: id, locationId: id, status: 'EN_STOCK', parentChassisId: null, costPrice: null, salePrice: null, createdAt: '', updatedAt: '' }} />);
+    render(<BarcodeLabelsPanel hardwareItem={{ id, serialNumber: 'SN-1', catalogId: id, locationId: id, status: 'EN_STOCK', costPrice: null, salePrice: null, createdAt: '', updatedAt: '' }} />);
     await user.click(screen.getByRole('button', { name: 'Añadir SN-1 a etiquetas' }));
     expect(screen.getByRole('status')).toHaveTextContent('Equipos y piezas seleccionados: 1');
     expect(screen.getByText('Agregar referencias manualmente').closest('details')).not.toHaveAttribute('open');
@@ -37,5 +37,28 @@ describe('label data panel', () => {
     expect(await screen.findByText('SN1')).toBeInTheDocument();
     expect(screen.getByText('16GB')).toBeInTheDocument();
     expect(screen.queryByText('Precio: 1200')).not.toBeInTheDocument();
+  });
+
+  it('displays color, billing company and entry date when provided by the backend', async () => {
+    vi.clearAllMocks();
+    const user = userEvent.setup();
+    vi.mocked(getBatchLabels).mockResolvedValue([{
+      hardwareItemId: 'id',
+      barcodeValue: 'SN2',
+      title: 'Laptop',
+      specsSummary: '16GB',
+      locationName: 'Central',
+      price: 1200,
+      color: 'Plata',
+      companyName: 'Mundo Portátil S.A.C.',
+      companyRuc: '20601234567',
+      entryDate: '2026-11-25T15:30:00.000Z',
+    }]);
+    render(<BarcodeLabelsPanel />);
+    await user.click(screen.getByText('Agregar referencias manualmente'));
+    await user.type(screen.getByLabelText('Referencias para etiquetas'), '123e4567-e89b-42d3-a456-426614174000');
+    await user.click(screen.getByRole('button', { name: 'Ver etiquetas' }));
+    expect(await screen.findByText('Color: Plata · Mundo Portátil S.A.C. (20601234567)')).toBeInTheDocument();
+    expect(screen.getByText(/Ingreso:/)).toBeInTheDocument();
   });
 });

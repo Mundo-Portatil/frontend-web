@@ -6,6 +6,7 @@ export interface CatalogItem {
   brand: string;
   model: string;
   categoryId: string;
+  categoryName?: string;
   processor: string | null;
   ramCapacity: string | null;
   storageCapacity: string | null;
@@ -17,15 +18,18 @@ export interface CatalogItem {
   isSecondHand: boolean;
   active: boolean;
   createdAt: string;
+  totalStock?: number;
+  centralStock?: number;
+  puestosStock?: number;
 }
 export interface CreateCatalogInput {
   sku?: string; brand: string; model: string; categoryId: string; basePrice: number;
   processor?: string; ramCapacity?: string; storageCapacity?: string; gpu?: string; screenSize?: string;
   isSerialized?: boolean; minStockThreshold?: number; isSecondHand?: boolean; active?: boolean;
 }
-/** SKU is immutable; changing the inventory tracking type is outside the frontend scope. */
-export type UpdateCatalogInput = Partial<Omit<CreateCatalogInput, 'sku' | 'isSerialized'>>;
-export interface CatalogQuery { categoryId?: string; active?: boolean; search?: string; page?: number; limit?: number }
+/** Backend enforces global SKU uniqueness (409) and blocks tracking changes when physical stock exists (400). */
+export type UpdateCatalogInput = Partial<CreateCatalogInput>;
+export interface CatalogQuery { categoryId?: string; locationId?: string; active?: boolean; search?: string; page?: number; limit?: number }
 export interface CatalogPageResult { items: CatalogItem[]; total: number; page: number; limit: number }
 export interface CatalogDetail {
   item: CatalogItem;
@@ -52,6 +56,19 @@ export function getLocationStockCount(
   stock: CatalogDetail['stockSummary'][number],
 ): number {
   return detail.item.isSerialized ? stock.serializedCount : stock.totalAvailable;
+}
+
+export type AvailabilityDisplay =
+  | { status: 'loading' }
+  | { status: 'error' }
+  | { status: 'empty' }
+  | { status: 'ready'; quantity: number };
+
+export function getCatalogItemAvailabilityDisplay(item: CatalogItem): AvailabilityDisplay {
+  if (typeof item.totalStock !== 'number' || !Number.isFinite(item.totalStock) || item.totalStock < 0) {
+    return { status: 'error' };
+  }
+  return item.totalStock === 0 ? { status: 'empty' } : { status: 'ready', quantity: item.totalStock };
 }
 
 export function getTotalStockCount(detail: CatalogDetail): number {

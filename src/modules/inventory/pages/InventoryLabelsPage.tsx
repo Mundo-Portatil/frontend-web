@@ -10,11 +10,16 @@ import { listHardwareUnits } from '../services/hardwareReadService';
 import { listQuantityStock } from '../services/quantityStockService';
 import type { CatalogItem } from '../catalogModels';
 import type { HardwareItem, ItemStatus } from '../hardwareModels';
-import type { QuantityStock } from '../quantityModels';
 
-const STATUS: Record<ItemStatus, string> = { EN_STOCK: 'Disponible', VENDIDO: 'Vendido', SEGUNDA_MANO_PENDIENTE: 'Pendiente de aprobación', EN_GARANTIA: 'En garantía', DE_BAJA: 'De baja' };
+interface StockCompanyOption {
+  companyId: string;
+  companyName: string;
+  companyRuc?: string;
+}
+
+const STATUS: Record<ItemStatus, string> = { EN_STOCK: 'Disponible', VENDIDO: 'Vendido', EN_GARANTIA: 'En garantía', DE_BAJA: 'De baja' };
 class LabelSelectionError extends Error {}
-type LabelData = { barcodeValue: string; title: string; specsSummary?: string; locationName?: string; ingressDate?: string | null; hardwareItemId?: string };
+type LabelData = { barcodeValue: string; title: string; specsSummary?: string; locationName?: string; ingressDate?: string | null; hardwareItemId?: string; entryDate?: string };
 type SelectedUnit = { serialNumber: string; createdAt: string };
 type LabelFormat = '' | 'DK-11209' | 'DK-22205';
 
@@ -32,6 +37,8 @@ export function InventoryLabelsPage() {
 
 function LabelSelection({ model, locationId, locationName }: { model: CatalogItem; locationId?: string; locationName?: string }) {
   const [copies, setCopies] = useState('1');
+  const [companyId, setCompanyId] = useState('');
+  const [stockCompanies, setStockCompanies] = useState<StockCompanyOption[]>([]);
   const [labelFormat, setLabelFormat] = useState<LabelFormat>('');
   const [heightMm, setHeightMm] = useState('50');
   const [units, setUnits] = useState<HardwareItem[]>([]);
@@ -53,6 +60,30 @@ function LabelSelection({ model, locationId, locationName }: { model: CatalogIte
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const query = { catalogItemId: model.id, ...(serialSearch ? { search: serialSearch } : {}), ...(locationId ? { locationId } : {}), status: 'EN_STOCK' as const, limit: 50 };
+
+  useEffect(() => {
+    if (model.isSerialized) return;
+    const controller = new AbortController();
+    void listQuantityStock({ catalogItemId: model.id, ...(locationId ? { locationId } : {}), limit: 100 }, controller.signal)
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        const seen = new Map<string, StockCompanyOption>();
+        for (const row of data?.items ?? []) {
+          if (row.companyId && row.quantity > 0 && !seen.has(row.companyId)) {
+            seen.set(row.companyId, {
+              companyId: row.companyId,
+              companyName: row.companyName ?? 'Empresa registrada',
+              companyRuc: row.companyRuc,
+            });
+          }
+        }
+        setStockCompanies([...seen.values()]);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setStockCompanies([]);
+      });
+    return () => controller.abort();
+  }, [model.id, model.isSerialized, locationId]);
 
   useEffect(() => {
     if (!model.isSerialized) return;
@@ -107,7 +138,12 @@ function LabelSelection({ model, locationId, locationName }: { model: CatalogIte
     try {
       const data = labels ?? (model.isSerialized
         ? await getBatchLabels(Object.keys(selected))
-        : await getModelLabels({ catalogId: model.id, copies: count, ...(locationId ? { locationId } : {}) }));
+        : await getModelLabels({
+            catalogId: model.id,
+            copies: count,
+            ...(locationId ? { locationId } : {}),
+            ...(companyId ? { companyId } : {}),
+          }));
       if (!mounted.current) return;
       if (!data.length) throw new LabelSelectionError('No se recibieron etiquetas. Intenta nuevamente.');
       if (model.isSerialized && (!data.every((label) => 'hardwareItemId' in label && Object.hasOwn(selected, String(label.hardwareItemId)) && label.barcodeValue === selected[String(label.hardwareItemId)].serialNumber) || data.length !== Object.keys(selected).length || new Set(data.map((label) => 'hardwareItemId' in label ? String(label.hardwareItemId) : '')).size !== data.length)) throw new LabelSelectionError('Las etiquetas recibidas no coinciden con las unidades seleccionadas.');
@@ -115,30 +151,11 @@ function LabelSelection({ model, locationId, locationName }: { model: CatalogIte
       // Preserve validated data when a format or popup fails; changing the
       // print format must not request another label batch from the server.
       const title = model.brand.trim() || 'Producto';
-      let quantityIngressDate: string | undefined = labels?.[0]?.ingressDate ?? undefined;
-      if (!model.isSerialized) {
-        if (!quantityIngressDate) {
-          const stocks: QuantityStock[] = [];
-          let stockPage = 1;
-          let stockTotal = 0;
-          do {
-            const stockPageResult = await listQuantityStock({ catalogItemId: model.id, ...(locationId ? { locationId } : {}), page: stockPage, limit: 100 });
-            stocks.push(...stockPageResult.items);
-            stockTotal = stockPageResult.total;
-            stockPage += 1;
-          } while (stocks.length < stockTotal);
-          const matchingStocks = stocks.filter((stock) => locationId ? stock.locationId === locationId : data.some((label) => label.locationName === stock.locationName));
-          quantityIngressDate = matchingStocks.map((stock) => stock.updatedAt)
-            .filter((updatedAt) => Number.isFinite(Date.parse(updatedAt)))
-            .sort((left, right) => Date.parse(left) - Date.parse(right))
-            .at(-1);
-        }
-      }
-      const printable = data.map(label => ({
+      const printable = data.map((label) => ({
         ...label,
-        ingressDate: model.isSerialized
-          ? ('hardwareItemId' in label && label.hardwareItemId ? selected[label.hardwareItemId]?.createdAt : undefined)
-          : quantityIngressDate,
+        ingressDate: label.entryDate ?? (model.isSerialized && 'hardwareItemId' in label && label.hardwareItemId
+          ? selected[label.hardwareItemId]?.createdAt
+          : undefined),
         title,
         reference: model.model.trim(),
         ...(model.isSerialized ? { serialNumber: label.barcodeValue } : {}),
@@ -147,7 +164,7 @@ function LabelSelection({ model, locationId, locationName }: { model: CatalogIte
       if (printable.some(label => !label.ingressDate)) {
         throw new LabelSelectionError(model.isSerialized
           ? 'No se pueden generar las etiquetas: falta la fecha original de registro de una o más unidades seleccionadas.'
-          : 'No se pueden generar las etiquetas: no hay una fecha de stock disponible para el producto y la ubicación seleccionados.');
+          : 'No se pueden generar las etiquetas: el servicio no proporcionó la fecha de ingreso para el producto y la ubicación seleccionados.');
       }
       const printer = await import('../../../services/printer/labelPdfService');
       if (!mounted.current) return;
@@ -192,7 +209,33 @@ function LabelSelection({ model, locationId, locationName }: { model: CatalogIte
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500"><span>Página {page} · {total} unidades</span><div className="flex gap-2"><button type="button" className={SECONDARY_BUTTON_CLASS} disabled={page === 1} onClick={() => setPage((value) => value - 1)}>Anterior</button><button type="button" className={SECONDARY_BUTTON_CLASS} disabled={page * 50 >= total} onClick={() => setPage((value) => value + 1)}>Siguiente</button></div></div>
         </>}
       </>}
-    </fieldset> : <div className="max-w-xs"><label htmlFor="label-copies" className={LABEL_CLASS}>Número de copias</label><input id="label-copies" type="number" min="1" max="100" step="1" inputMode="numeric" disabled={busy} value={copies} onChange={(event) => { setCopies(event.target.value); setLabels(null); clearPreview(); }} className={TEXT_INPUT_CLASS} /></div>}
+    </fieldset> : (
+      <div className="grid max-w-2xl gap-3 sm:grid-cols-2">
+        <div className="max-w-xs">
+          <label htmlFor="label-copies" className={LABEL_CLASS}>Número de copias</label>
+          <input id="label-copies" type="number" min="1" max="100" step="1" inputMode="numeric" disabled={busy} value={copies} onChange={(event) => { setCopies(event.target.value); setLabels(null); clearPreview(); }} className={TEXT_INPUT_CLASS} />
+        </div>
+        {stockCompanies.length > 1 && (
+          <div className="min-w-0">
+            <label htmlFor="label-company" className={LABEL_CLASS}>Empresa de facturación (opcional)</label>
+            <select
+              id="label-company"
+              disabled={busy}
+              value={companyId}
+              onChange={(event) => { setCompanyId(event.target.value); setLabels(null); clearPreview(); setError(null); }}
+              className={TEXT_INPUT_CLASS}
+            >
+              <option value="">Último ingreso registrado</option>
+              {stockCompanies.map((company) => (
+                <option key={company.companyId} value={company.companyId}>
+                  {company.companyName}{company.companyRuc ? ` · RUC ${company.companyRuc}` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+      </div>
+    )}
     <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-end sm:justify-between">
       <div className="flex min-w-0 flex-wrap items-end gap-3">
         <div className="min-w-52"><label htmlFor="label-format" className={LABEL_CLASS}>Formato de etiqueta</label><select id="label-format" disabled={busy} value={labelFormat} onChange={event => { setLabelFormat(event.target.value as LabelFormat); clearPreview(); setError(null); }} className={TEXT_INPUT_CLASS}><option value="">Selecciona un formato</option><option value="DK-11209">DK-11209 — 29 × 62 mm</option><option value="DK-22205">DK-22205 — Continuo de 62 mm</option></select></div>

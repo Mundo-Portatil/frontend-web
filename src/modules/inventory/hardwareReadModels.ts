@@ -7,7 +7,6 @@ export interface HardwareListQuery {
   categoryId?: string;
   search?: string;
   status?: ItemStatus;
-  onlyParents?: boolean;
   page?: number;
   limit?: number;
 }

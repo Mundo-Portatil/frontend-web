@@ -1,12 +1,8 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Notification } from '../../../components/notifications/Notification';
 import { asAppError } from '../../../services/api/errors';
-import {
-  LABEL_CLASS,
-  PRIMARY_BUTTON_CLASS,
-  SECONDARY_BUTTON_CLASS,
-  TEXT_INPUT_CLASS,
-} from '../../../utils/formStyles';
+import { LABEL_CLASS, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS, TEXT_INPUT_CLASS } from '../../../utils/formStyles';
+import { formatDate } from '../../../utils/formatDate';
 import { getBatchLabels } from '../services/barcodeLabelService';
 import type { BarcodeLabel, HardwareItem } from '../hardwareModels';
 import { isUuidV4 } from '../hardwareValidation';
@@ -112,6 +108,17 @@ export function BarcodeLabelsPanel({ hardwareItem }: { hardwareItem?: HardwareIt
             <p className="break-all font-mono text-sm text-slate-700">{label.barcodeValue}</p>
             <p className="text-sm text-slate-600">{label.specsSummary}</p>
             <p className="text-sm text-slate-600">{label.locationName}</p>
+            {(label.color || label.companyName) && (
+              <p className="text-xs text-slate-500">
+                {[
+                  label.color ? `Color: ${label.color}` : null,
+                  label.companyName ? `${label.companyName}${label.companyRuc ? ` (${label.companyRuc})` : ''}` : null,
+                ].filter(Boolean).join(' · ')}
+              </p>
+            )}
+            {label.entryDate && (
+              <p className="text-xs text-slate-500">Ingreso: {formatDate(label.entryDate)}</p>
+            )}
           </article>
         ))}
       </div>
