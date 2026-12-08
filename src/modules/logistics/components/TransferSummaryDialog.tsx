@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import type { TransferDraft } from '../draftModels';
+import { quantityLineKey, type TransferDraft } from '../draftModels';
 import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../../../utils/formStyles';
 
 export function TransferSummaryDialog({
@@ -99,8 +99,13 @@ export function TransferSummaryDialog({
             </li>
           ))}
           {draft.quantities.map((line) => (
-            <li className="px-3 py-2 text-slate-800" key={line.catalog.id}>
-              {line.catalog.name} · {line.quantity} {line.quantity === 1 ? 'unidad' : 'unidades'}
+            <li className="px-3 py-2 text-slate-800" key={quantityLineKey(line.catalog.id, line.companyId)}>
+              <span>{line.catalog.name} · {line.quantity} {line.quantity === 1 ? 'unidad' : 'unidades'}</span>
+              {line.companyName && (
+                <span className="mt-0.5 block text-xs text-slate-500">
+                  {line.companyName}{line.companyRuc ? ` · RUC ${line.companyRuc}` : ''}
+                </span>
+              )}
             </li>
           ))}
         </ul>

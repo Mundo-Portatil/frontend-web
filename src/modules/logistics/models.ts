@@ -8,6 +8,7 @@ export interface Transfer {
 }
 export interface TransferItem {
   id: string; catalogId: string; hardwareItemId: string | null;
+  companyId?: string | null; companyName?: string | null; companyRuc?: string | null;
   serialNumber: string | null; quantity: number; sku: string | null;
   model: string | null; brand: string | null;
 }
@@ -15,7 +16,7 @@ export interface TransferDetail extends Transfer { items: TransferItem[] }
 export interface CreateDirectTransferInput {
   fromLocationId: string; toLocationId: string;
   hardwareItemIds?: string[];
-  quantities?: { catalogId: string; quantity: number }[];
+  quantities?: { catalogId: string; companyId: string; quantity: number }[];
   notes?: string;
 }
 /** No pagination or code-search parameter exists on the list endpoint. */

@@ -18,7 +18,7 @@ it('encodes detail identifiers and uses the server code without generating one',
   expect(apiClient.get).toHaveBeenLastCalledWith('/transfers/A%2FB', { signal: undefined, timeout: 15_000 });
 });
 it('performs one atomic request with the verified payload and no retry', async () => {
-  const input = { fromLocationId: 'central', toLocationId: 'shop', quantities: [{ catalogId: 'mouse', quantity: 2 }], notes: 'Entrega' };
+  const input = { fromLocationId: 'central', toLocationId: 'shop', quantities: [{ catalogId: 'mouse', companyId: 'comp-1', quantity: 2 }], notes: 'Entrega' };
   const response = { code: 'TR-ABC123', status: 'COMPLETED', items: [{ catalogId: 'mouse', quantity: 2 }] };
   vi.mocked(apiClient.post).mockResolvedValueOnce({ data: response }).mockRejectedValueOnce({ kind: 'network' });
   expect(await createDirectTransfer(input)).toBe(response);

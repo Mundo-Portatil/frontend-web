@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { QuantityLine } from '../draftModels';
+import { quantityLineKey, type QuantityLine } from '../draftModels';
 import { readAvailable } from './useTransferResources';
 export function useRefreshTransferStock() {
   const request = useRef<AbortController | null>(null);
@@ -9,8 +9,9 @@ export function useRefreshTransferStock() {
     request.current?.abort();
     const controller = new AbortController(); request.current = controller; setLoading(true);
     const results = await Promise.all(lines.map(async line => {
-      try { return [line.catalog.id, await readAvailable(originId, line.catalog.id, controller.signal)] as const; }
-      catch { return [line.catalog.id, null] as const; }
+      const key = quantityLineKey(line.catalog.id, line.companyId);
+      try { return [key, await readAvailable(originId, line.catalog.id, line.companyId, controller.signal)] as const; }
+      catch { return [key, null] as const; }
     }));
     if (controller.signal.aborted) return null;
     setLoading(false); return Object.fromEntries(results);

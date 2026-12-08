@@ -36,37 +36,46 @@ const locations: Location[] = [
 ];
 const catalog = { id: 'ram', name: 'Memoria RAM', model: 'RAM', brand: 'Kingston', active: true, isSerialized: false } as CatalogItem;
 const serial = { id: 'unit', serialNumber: 'SN123', catalogId: 'laptop', catalogName: 'Laptop', status: 'EN_STOCK', locationId: 'central' } as HardwareItem;
-function draft(): TransferDraft { return { ...emptyTransferDraft(), postId: 'post', quantities: [{ catalog, quantity: 2, available: 5 }] }; }
+function lineBase(overrides: Partial<TransferDraft['quantities'][number]> = {}): TransferDraft['quantities'][number] {
+  return { catalog, companyId: 'comp-1', companyName: 'Mundo Portátil S.A.C.', companyRuc: '20601234567', quantity: 2, available: 5, ...overrides };
+}
+function draft(): TransferDraft { return { ...emptyTransferDraft(), postId: 'post', quantities: [lineBase()] }; }
 function receipt(): TransferDetail {
-  return { id: 'transfer', code: 'TR-BACKEND', type: 'DIRECTO', status: 'COMPLETED', fromLocationId: 'central', fromLocationName: 'Almacén', toLocationId: 'post', toLocationName: 'Puesto 212', createdById: 'admin', createdByName: 'Admin', notes: null, createdAt: '', updatedAt: '', itemsCount: 1, items: [{ id: 'line', catalogId: 'ram', hardwareItemId: null, serialNumber: null, quantity: 2, sku: 'RAM', brand: 'Kingston', model: 'RAM' }] };
+  return { id: 'transfer', code: 'TR-BACKEND', type: 'DIRECTO', status: 'COMPLETED', fromLocationId: 'central', fromLocationName: 'Almacén', toLocationId: 'post', toLocationName: 'Puesto 212', createdById: 'admin', createdByName: 'Admin', notes: null, createdAt: '', updatedAt: '', itemsCount: 1, items: [{ id: 'line', catalogId: 'ram', companyId: 'comp-1', hardwareItemId: null, serialNumber: null, quantity: 2, sku: 'RAM', brand: 'Kingston', model: 'RAM' }] };
 }
 beforeEach(() => {
   vi.clearAllMocks();
   saveAccessToken('test-token');
   useAuthStore.setState({ status: 'authenticated', user: { id: 'admin', role: 'ADMIN', active: true, name: 'Admin', email: 'admin@example.test' } });
   mocks.locations.mockResolvedValue(locations);
-  mocks.stock.mockImplementation((query: { locationId: string }) => Promise.resolve({ items: [{ catalogId: 'ram', locationId: query.locationId, quantity: 5 }], total: 1 }));
+  mocks.stock.mockImplementation((query: { locationId: string }) => Promise.resolve({ items: [{ catalogId: 'ram', companyId: 'comp-1', companyName: 'Mundo Portátil S.A.C.', companyRuc: '20601234567', locationId: query.locationId, quantity: 5 }], total: 1 }));
   mocks.scan.mockResolvedValue(serial);
-  mocks.availableSerials.mockResolvedValue([{ id: 'unit', serialNumber: 'SN123', catalogId: 'laptop', locationId: 'central', salePrice: null, createdAt: '' }]);
+  mocks.availableSerials.mockResolvedValue([{ id: 'unit', serialNumber: 'SN123', catalogId: 'laptop', locationId: 'central', purchasePrice: null, createdAt: '' }]);
   mocks.create.mockResolvedValue(receipt());
 });
 describe('borrador y contrato de traslados', () => {
-  it('agrupa cantidades repetidas y evita seriales duplicados; cambiar ruta limpia incompatibles', () => {
-    let state = transferDraftReducer(draft(), { type: 'quantity', line: { catalog, quantity: 1, available: 5 } });
+  it('agrupa cantidades repetidas por producto y empresa y evita seriales duplicados; cambiar ruta limpia incompatibles', () => {
+    let state = transferDraftReducer(draft(), { type: 'quantity', line: lineBase({ quantity: 1 }) });
     expect(state.quantities).toHaveLength(1); expect(state.quantities[0].quantity).toBe(3);
+    state = transferDraftReducer(state, { type: 'quantity', line: lineBase({ companyId: 'comp-2', companyName: 'Importadora Tacna', quantity: 1 }) });
+    expect(state.quantities).toHaveLength(2);
+    state = transferDraftReducer(state, { type: 'editQuantity', catalogId: 'ram', companyId: 'comp-2', quantity: 4 });
+    expect(state.quantities[1].quantity).toBe(4);
+    state = transferDraftReducer(state, { type: 'remove', id: 'ram', companyId: 'comp-2' });
+    expect(state.quantities).toHaveLength(1);
     state = transferDraftReducer(state, { type: 'serial', item: serial });
     expect(transferDraftReducer(state, { type: 'serial', item: serial }).serials).toHaveLength(1);
     expect(transferDraftReducer(state, { type: 'route', direction: 'return', postId: 'post' })).toEqual({ ...emptyTransferDraft(), direction: 'return', postId: 'post' });
   });
   it('mapea distribución y devolución sin campos inventados; notas opcionales', () => {
-    expect(toTransferInput({ ...draft(), notes: '  Reposición  ' }, locations)).toEqual({ fromLocationId: 'central', toLocationId: 'post', quantities: [{ catalogId: 'ram', quantity: 2 }], notes: 'Reposición' });
-    expect(toTransferInput({ ...draft(), direction: 'return' }, locations)).toEqual({ fromLocationId: 'post', toLocationId: 'central', quantities: [{ catalogId: 'ram', quantity: 2 }] });
+    expect(toTransferInput({ ...draft(), notes: '  Reposición  ' }, locations)).toEqual({ fromLocationId: 'central', toLocationId: 'post', quantities: [{ catalogId: 'ram', companyId: 'comp-1', quantity: 2 }], notes: 'Reposición' });
+    expect(toTransferInput({ ...draft(), direction: 'return' }, locations)).toEqual({ fromLocationId: 'post', toLocationId: 'central', quantities: [{ catalogId: 'ram', companyId: 'comp-1', quantity: 2 }] });
   });
-  it('bloquea stock desconocido, excedido, fraccionario, tipo incorrecto y rutas inválidas', () => {
-    for (const line of [{ quantity: 6, available: 5 }, { quantity: 1.5, available: 5 }, { quantity: 1, available: null }, { quantity: 0, available: 5 }]) expect(validateTransferDraft({ ...draft(), quantities: [{ catalog, ...line }] }, locations)).toBeTruthy();
+  it('bloquea stock desconocido, excedido, fraccionario, empresa faltante, tipo incorrecto y rutas inválidas', () => {
+    for (const line of [{ quantity: 6, available: 5 }, { quantity: 1.5, available: 5 }, { quantity: 1, available: null }, { quantity: 0, available: 5 }, { companyId: '', quantity: 1, available: 5 }]) expect(validateTransferDraft({ ...draft(), quantities: [lineBase(line)] }, locations)).toBeTruthy();
     expect(validateTransferDraft(draft(), [...locations, { ...locations[0], id: 'other-central' }])).toBeTruthy();
     expect(validateTransferDraft(draft(), locations.map(item => ({ ...item, active: false })))).toBeTruthy();
-    expect(validateTransferDraft({ ...draft(), quantities: [{ catalog: { ...catalog, isSerialized: true }, quantity: 1, available: 5 }] }, locations)).toBeTruthy();
+    expect(validateTransferDraft({ ...draft(), quantities: [lineBase({ catalog: { ...catalog, isSerialized: true }, quantity: 1 })] }, locations)).toBeTruthy();
   });
   it('permite traslados serializados puros y mixtos hacia el backend', () => {
     const mixed = { ...draft(), serials: [serial] };
@@ -75,7 +84,7 @@ describe('borrador y contrato de traslados', () => {
       fromLocationId: 'central',
       toLocationId: 'post',
       hardwareItemIds: ['unit'],
-      quantities: [{ catalogId: 'ram', quantity: 2 }],
+      quantities: [{ catalogId: 'ram', companyId: 'comp-1', quantity: 2 }],
     });
     expect(validateTransferDraft({ ...mixed, serials: [{ ...serial, status: 'VENDIDO' }] }, locations)).toBeTruthy();
   });
@@ -121,6 +130,8 @@ async function selectQuantity(direction = 'supply') {
   fireEvent.change(screen.getByLabelText('Operación'), { target: { value: direction } });
   fireEvent.change(screen.getByLabelText('Puesto'), { target: { value: 'post' } });
   fireEvent.click(screen.getByRole('button', { name: 'Elegir memoria' }));
+  await screen.findByRole('option', { name: /Mundo Portátil/ });
+  fireEvent.change(screen.getByLabelText('Empresa de origen / RUC'), { target: { value: 'comp-1' } });
   await screen.findByText('Disponibles en origen: 5');
   fireEvent.change(screen.getByLabelText('Cantidad a trasladar'), { target: { value: '2' } });
   fireEvent.click(screen.getByRole('button', { name: 'Agregar producto' }));
@@ -139,16 +150,16 @@ describe('registro accesible de traslados', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar traslado' }));
     await screen.findByText('TR-BACKEND');
     expect(mocks.create).toHaveBeenCalledTimes(1);
-    expect(mocks.create).toHaveBeenCalledWith({ fromLocationId: direction === 'supply' ? 'central' : 'post', toLocationId: direction === 'supply' ? 'post' : 'central', quantities: [{ catalogId: 'ram', quantity: 2 }] });
+    expect(mocks.create).toHaveBeenCalledWith({ fromLocationId: direction === 'supply' ? 'central' : 'post', toLocationId: direction === 'supply' ? 'post' : 'central', quantities: [{ catalogId: 'ram', companyId: 'comp-1', quantity: 2 }] });
     expect(mocks.stock.mock.calls.length).toBeGreaterThanOrEqual(3);
   });
   it('stock cambiado antes de confirmar conserva guía y exige corrección', async () => {
     await selectQuantity();
     fireEvent.click(screen.getByRole('button', { name: 'Revisar traslado' }));
     const dialog = await screen.findByRole('dialog');
-    mocks.stock.mockResolvedValue({ items: [{ catalogId: 'ram', locationId: 'central', quantity: 1 }], total: 1 });
+    mocks.stock.mockResolvedValue({ items: [{ catalogId: 'ram', companyId: 'comp-1', locationId: 'central', quantity: 1 }], total: 1 });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar traslado' }));
-    await screen.findByText('Revisa las cantidades y la disponibilidad en el origen.');
+    await screen.findByText('Revisa la empresa, las cantidades y la disponibilidad en el origen.');
     expect(mocks.create).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Cantidad de Memoria RAM')).toHaveValue(2);
   });

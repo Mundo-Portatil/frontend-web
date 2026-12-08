@@ -1,4 +1,4 @@
-import type { DraftAction, TransferDraft } from '../draftModels';
+import { quantityLineKey, type DraftAction, type TransferDraft } from '../draftModels';
 import { SECONDARY_BUTTON_CLASS, TEXT_INPUT_CLASS } from '../../../utils/formStyles';
 
 export function TransferLinesList({
@@ -37,6 +37,7 @@ export function TransferLinesList({
                 </p>
                 <p className="text-xs text-slate-500">
                   {item.isSecondHand ? 'Segunda mano' : 'Nuevo'}
+                  {item.companyName ? ` · ${item.companyName}` : ''}
                 </p>
               </div>
               <button
@@ -57,10 +58,13 @@ export function TransferLinesList({
               line.quantity <= 0 ||
               line.quantity > line.available;
             return (
-              <li key={line.catalog.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
+              <li key={quantityLineKey(line.catalog.id, line.companyId)} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5">
                 <div className="min-w-36 flex-1">
                   <p className="truncate text-sm font-medium text-slate-900">
                     {line.catalog.name || `${line.catalog.brand} ${line.catalog.model}`}
+                  </p>
+                  <p className="text-xs text-slate-600">
+                    {line.companyName}{line.companyRuc ? ` · RUC ${line.companyRuc}` : ''}
                   </p>
                   <p className="text-xs text-slate-500">
                     {line.available === null
@@ -82,6 +86,7 @@ export function TransferLinesList({
                         dispatch({
                           type: 'editQuantity',
                           catalogId: line.catalog.id,
+                          companyId: line.companyId,
                           quantity: Number(event.target.value),
                         })
                       }
@@ -90,7 +95,7 @@ export function TransferLinesList({
                   <button
                     type="button"
                     className={SECONDARY_BUTTON_CLASS}
-                    onClick={() => dispatch({ type: 'remove', id: line.catalog.id })}
+                    onClick={() => dispatch({ type: 'remove', id: line.catalog.id, companyId: line.companyId })}
                     aria-label={`Quitar ${line.catalog.name}`}
                   >
                     Quitar
