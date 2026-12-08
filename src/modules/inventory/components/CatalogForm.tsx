@@ -53,6 +53,7 @@ export function CatalogForm({ categories, initialItem, hasPhysicalStock = false,
   const showTechnicalFields = true;
   const effectiveSecondHand = editing ? secondHand : serialized && secondHand;
   const trackingLocked = editing && hasPhysicalStock;
+  const activeLocked = Boolean(editing && initialItem?.active && hasPhysicalStock);
 
   function changeTracking(next: boolean) {
     if (trackingLocked || next === serialized) return;
@@ -115,6 +116,9 @@ export function CatalogForm({ categories, initialItem, hasPhysicalStock = false,
       if (serialized !== initialItem.isSerialized) update.isSerialized = serialized;
       if (!secondHand && threshold !== initialItem.minStockThreshold) update.minStockThreshold = threshold;
       if (secondHand !== initialItem.isSecondHand) update.isSecondHand = secondHand;
+      if (activeLocked && !active) {
+        return reject('No se puede desactivar mientras existan existencias físicas en inventario.', 'active');
+      }
       if (active !== initialItem.active) update.active = active;
     }
 
@@ -187,7 +191,12 @@ export function CatalogForm({ categories, initialItem, hasPhysicalStock = false,
                   <CheckboxField
                     id="catalog-active"
                     label="Activo"
-                    description="Los productos inactivos dejan de estar disponibles para nuevos ingresos. Puedes reactivarlo cuando lo necesites."
+                    disabled={activeLocked}
+                    description={
+                      activeLocked
+                        ? 'No se puede desactivar mientras existan existencias físicas en inventario.'
+                        : 'Los productos inactivos dejan de estar disponibles para nuevos ingresos. Puedes reactivarlo cuando lo necesites.'
+                    }
                     checked={active}
                     onChange={(event) => setActive(event.target.checked)}
                   />

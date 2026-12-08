@@ -99,7 +99,11 @@ export function CatalogPage({ mode = 'manage', searchUnits = false }: CatalogPag
               key={`${editingItem?.id ?? 'new'}-${createKey}`}
               categories={categories.items}
               initialItem={editingItem}
-              hasPhysicalStock={editingItem.totalStock === undefined || editingItem.totalStock > 0}
+              hasPhysicalStock={
+                editingItem.totalStock === undefined ||
+                editingItem.totalStock > 0 ||
+                (editingItem.centralStock ?? 0) + (editingItem.puestosStock ?? 0) > 0
+              }
               onCancel={closeCreate}
               onBusyChange={(value) => { formPending.current = value; setFormBusy(value); }}
               onSaved={() => {

@@ -106,6 +106,24 @@ it('deactivates and reactivates a product from the edit form with an active-only
   expect(updateCatalogItem).toHaveBeenCalledWith(laptop.id, { active: true });
 });
 
+it('prevents deactivating a product with physical stock while still allowing reactivation', async () => {
+  const user = userEvent.setup();
+  const first = render(<CatalogForm categories={[category]} initialItem={laptop} hasPhysicalStock onSaved={vi.fn()} />);
+  const activeCheckbox = screen.getByRole('checkbox', { name: 'Activo' });
+  expect(activeCheckbox).toBeChecked();
+  expect(activeCheckbox).toBeDisabled();
+  expect(screen.getByText('No se puede desactivar mientras existan existencias físicas en inventario.')).toBeInTheDocument();
+  first.unmount();
+
+  render(<CatalogForm categories={[category]} initialItem={{ ...laptop, active: false }} hasPhysicalStock onSaved={vi.fn()} />);
+  const inactiveCheckbox = screen.getByRole('checkbox', { name: 'Activo' });
+  expect(inactiveCheckbox).not.toBeChecked();
+  expect(inactiveCheckbox).toBeEnabled();
+  await user.click(inactiveCheckbox);
+  await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+  expect(updateCatalogItem).toHaveBeenCalledWith(laptop.id, { active: true });
+});
+
 it('does not send technical fields when editing a quantity product without technical values', async () => {
   const user = userEvent.setup();
   const quantityItem = { ...laptop, processor: null, ramCapacity: null, storageCapacity: null, gpu: null, screenSize: null, isSerialized: false };
