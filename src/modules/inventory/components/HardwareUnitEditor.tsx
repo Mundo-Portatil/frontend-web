@@ -13,7 +13,6 @@ const EDITABLE_STATUSES: { value: ItemStatus; label: string }[] = [
   { value: 'EN_STOCK', label: 'En stock' },
   { value: 'EN_GARANTIA', label: 'En garantía' },
   { value: 'VENDIDO', label: 'Vendido' },
-  { value: 'DE_BAJA', label: 'De baja' },
 ];
 
 interface HardwareUnitEditorProps {

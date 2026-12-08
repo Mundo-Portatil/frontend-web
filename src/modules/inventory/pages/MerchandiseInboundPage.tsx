@@ -21,6 +21,8 @@ function MerchandiseInboundForm() {
   const [editingNew, setEditingNew] = useState(true);
   const [formKey, setFormKey] = useState(0);
   const [serialError, setSerialError] = useState<string | null>(null);
+  const [priceError, setPriceError] = useState<string | null>(null);
+  const priceInput = useRef<HTMLInputElement>(null);
   const seriesInputs = useRef<(HTMLInputElement | null)[]>([]);
   const companySelects = useRef<(HTMLSelectElement | null)[]>([]);
   const newModelContainer = useRef<HTMLDivElement>(null);
@@ -40,6 +42,13 @@ function MerchandiseInboundForm() {
   }
 
   function reviewIntake() {
+    const price = Number(intake.purchasePrice);
+    if (!intake.purchasePrice.trim() || !Number.isFinite(price) || price < 0) {
+      setPriceError('Indica un precio de compra válido, igual o mayor que cero.');
+      priceInput.current?.focus();
+      return;
+    }
+    setPriceError(null);
     if (modelData?.isSerialized !== false && serialCount > 0) {
       const seen = new Set<string>();
       for (let index = 0; index < serialCount; index += 1) {
@@ -88,6 +97,7 @@ function MerchandiseInboundForm() {
   function startAnother() {
     intake.reset();
     setSerialError(null);
+    setPriceError(null);
     setMode('existing');
     setEditingNew(true);
     setFormKey((value) => value + 1);
@@ -168,6 +178,11 @@ function MerchandiseInboundForm() {
                   <legend className="text-base font-semibold text-slate-900">
                     {modelData.isSerialized === false ? 'Cantidad por empresa' : 'Unidades recibidas'}
                   </legend>
+                  <div className="max-w-xs">
+                    <label htmlFor="intake-purchase-price" className={LABEL_CLASS}>Precio de compra por unidad (S/) *</label>
+                    <input ref={priceInput} id="intake-purchase-price" name="purchasePrice" type="number" min="0" step="0.01" inputMode="decimal" value={intake.purchasePrice} onChange={(event) => { intake.setPurchasePrice(event.target.value); setPriceError(null); }} aria-invalid={Boolean(priceError)} aria-describedby={priceError ? 'intake-purchase-price-error' : undefined} className={TEXT_INPUT_CLASS} required />
+                    {priceError && <p id="intake-purchase-price-error" className="mt-1 text-sm text-red-600">{priceError}</p>}
+                  </div>
                   {modelData.isSerialized !== false && (
                     <div className="space-y-3">
                       <p className="text-sm text-slate-600">Ingresa el número de serie, color opcional y empresa de facturación de cada unidad.</p>
@@ -226,6 +241,7 @@ function MerchandiseInboundForm() {
                 <div><dt className="text-slate-500">Condición</dt><dd className="font-medium">{intakeModelData(intake.review.model).isSecondHand ? 'Segunda mano' : 'Nuevo'}</dd></div>
                 <div><dt className="text-slate-500">Destino</dt><dd className="font-medium">{intake.review.warehouse.name} · Almacén Central</dd></div>
                 <div><dt className="text-slate-500">Cantidad que ingresa</dt><dd className="font-medium">{intake.review.quantity}</dd></div>
+                <div><dt className="text-slate-500">Precio de compra por unidad</dt><dd className="font-medium">S/ {intake.review.purchasePrice.toFixed(2)}</dd></div>
                 <div><dt className="text-slate-500">Control</dt><dd className="font-medium">{intakeModelData(intake.review.model).isSerialized === false ? 'Por cantidad' : 'Una serie por unidad'}</dd></div>
               </dl>
               {intake.review.serialEntries.length > 0 && <ul className="divide-y divide-slate-100 text-sm">{intake.review.serialEntries.map((entry) => <li key={entry.serialNumber} className="break-words py-2"><span className="font-medium">{entry.serialNumber}</span><span className="text-slate-600"> · {intake.companies.find((company) => company.id === entry.companyId)?.name ?? 'Empresa no disponible'}{entry.color ? ` · ${entry.color}` : ''}</span></li>)}</ul>}

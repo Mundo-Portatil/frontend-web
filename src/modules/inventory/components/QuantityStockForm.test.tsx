@@ -9,7 +9,7 @@ import type { CatalogItem } from '../catalogModels';
 import { listCatalog } from '../services/catalogService';
 import { adjustQuantityStock, inboundQuantityStock, listQuantityStock, updateQuantityStock } from '../services/quantityStockService';
 import { listHardwareUnits } from '../services/hardwareReadService';
-import { updateHardwareItem } from '../services/hardwareItemService';
+import { decommissionHardwareItem, updateHardwareItem } from '../services/hardwareItemService';
 import type { QuantityStock } from '../quantityModels';
 import { selectCatalogProduct } from '../../../test/selectCatalogProduct';
 import { QuantityStockForm } from './QuantityStockForm';
@@ -22,7 +22,7 @@ vi.mock('../services/quantityStockService', () => ({
   updateQuantityStock: vi.fn(),
 }));
 vi.mock('../services/hardwareReadService', () => ({ listHardwareUnits: vi.fn() }));
-vi.mock('../services/hardwareItemService', () => ({ updateHardwareItem: vi.fn() }));
+vi.mock('../services/hardwareItemService', () => ({ updateHardwareItem: vi.fn(), decommissionHardwareItem: vi.fn() }));
 
 const place: Location = { id: 'place', name: 'Almacén central', active: true, type: 'ALMACEN_CENTRAL', createdAt: '' };
 const company: Company = { id: 'company-1', name: 'Mundo Portátil S.A.C.', ruc: '20601234567', address: 'Tacna', active: true, createdAt: '', updatedAt: '' };
@@ -45,16 +45,20 @@ async function selectProduct(label = 'Producto por cantidad', text = 'Mouse Logi
 }
 
 describe('QuantityStockForm review', () => {
-  it('reviews the product, location and company without a price field, prevents duplicate saves and returns the confirmed stock', async () => {
+  it('reviews the product, location, company and purchase price, prevents duplicate saves and returns the confirmed stock', async () => {
     let resolve!: (value: QuantityStock) => void;
     vi.mocked(inboundQuantityStock).mockReturnValue(new Promise((done) => { resolve = done; }));
     const onSaved = vi.fn();
     const user = userEvent.setup();
     render(<QuantityStockForm locations={[place]} companies={[company]} onSaved={onSaved} />);
     await selectProduct();
-    expect(screen.queryByLabelText(/Precio de compra por unidad/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Precio de compra por unidad (S/) *')).toBeRequired();
     await user.selectOptions(screen.getByLabelText('Empresa de facturación *'), company.id);
     await user.type(screen.getByLabelText('Cantidad que ingresa'), '5');
+    await user.click(screen.getByRole('button', { name: 'Continuar' }));
+    expect(screen.getByLabelText('Precio de compra por unidad (S/) *')).toHaveFocus();
+    expect(screen.getByRole('alert')).toHaveTextContent('precio de compra válido');
+    await user.type(screen.getByLabelText('Precio de compra por unidad (S/) *'), '12.5');
     await user.click(screen.getByRole('button', { name: 'Continuar' }));
     const review = screen.getByRole('region', { name: 'Confirmar registro' });
     expect(within(review).getByText('Mouse Logitech')).toBeInTheDocument();
@@ -62,13 +66,14 @@ describe('QuantityStockForm review', () => {
     expect(within(review).getByText('Almacén central')).toBeInTheDocument();
     expect(within(review).getByText(company.name)).toBeInTheDocument();
     expect(within(review).getByText('Agregar 5 unidades')).toBeInTheDocument();
-    expect(within(review).queryByText('Precio de compra por unidad')).not.toBeInTheDocument();
+    expect(within(review).getByText('Precio de compra por unidad')).toBeInTheDocument();
+    expect(within(review).getByText('S/ 12.50')).toBeInTheDocument();
     expect(within(review).getByRole('heading')).toHaveFocus();
     expect(inboundQuantityStock).not.toHaveBeenCalled();
     const confirm = screen.getByRole('button', { name: 'Confirmar operación' });
     act(() => { fireEvent.click(confirm); fireEvent.click(confirm); });
     expect(inboundQuantityStock).toHaveBeenCalledTimes(1);
-    expect(inboundQuantityStock).toHaveBeenCalledWith({ catalogId: product.id, locationId: place.id, companyId: company.id, quantity: 5 });
+    expect(inboundQuantityStock).toHaveBeenCalledWith({ catalogId: product.id, locationId: place.id, companyId: company.id, quantity: 5, purchasePrice: 12.5 });
     expect(screen.getByRole('button', { name: 'Guardando…' })).toBeDisabled();
     await act(async () => resolve(stock));
     expect(onSaved).toHaveBeenCalledWith(stock);
@@ -137,12 +142,35 @@ describe('QuantityStockForm review', () => {
     expect(updateHardwareItem).toHaveBeenCalledWith('u1', { serialNumber: 'SN-FIXED', color: 'Plateado', companyId: otherCompany.id });
   });
 
+  it('decommissions one serialized unit with a reason and refreshes the stock list', async () => {
+    vi.mocked(listCatalog).mockResolvedValue({ items: [serializedProduct], total: 1, page: 1, limit: 50 });
+    const unit = { id: 'u1', serialNumber: 'SN-OLD', catalogId: serializedProduct.id, locationId: place.id, companyId: company.id, status: 'EN_STOCK' as const, purchasePrice: 1000, createdAt: '', updatedAt: '' };
+    vi.mocked(listHardwareUnits).mockResolvedValueOnce({ items: [unit], total: 1, page: 1, limit: 50 }).mockResolvedValue({ items: [], total: 0, page: 1, limit: 50 });
+    vi.mocked(decommissionHardwareItem).mockResolvedValue({ ...unit, status: 'DE_BAJA' });
+    const user = userEvent.setup();
+    render(<QuantityStockForm locations={[place]} companies={[company]} operation="adjust" onSaved={vi.fn()} />);
+    await selectProduct('Producto', 'Lenovo LOQ · NB-1');
+    await user.click(await screen.findByRole('button', { name: 'Dar de baja serie SN-OLD' }));
+    const panel = screen.getByRole('region', { name: 'Dar de baja la serie SN-OLD' });
+    expect(within(panel).getByText(/quedará en el historial/)).toBeInTheDocument();
+    await user.click(within(panel).getByRole('button', { name: 'Confirmar baja' }));
+    expect(within(panel).getByLabelText('Motivo de la baja *')).toHaveFocus();
+    expect(decommissionHardwareItem).not.toHaveBeenCalled();
+    await user.type(within(panel).getByLabelText('Motivo de la baja *'), 'Ingreso duplicado');
+    await user.click(within(panel).getByRole('button', { name: 'Confirmar baja' }));
+    expect(decommissionHardwareItem).toHaveBeenCalledWith('u1', 'Ingreso duplicado');
+    expect(await screen.findByText('Serie SN-OLD dada de baja. Se actualizó el inventario.')).toBeInTheDocument();
+    expect(listHardwareUnits).toHaveBeenCalledTimes(2);
+    expect(updateHardwareItem).not.toHaveBeenCalled();
+  });
+
   it('rejects confirmation when the account loses administrative permission', async () => {
     const user = userEvent.setup();
     render(<QuantityStockForm locations={[place]} companies={[company]} onSaved={vi.fn()} />);
     await selectProduct();
     await user.selectOptions(screen.getByLabelText('Empresa de facturación *'), company.id);
     await user.type(screen.getByLabelText('Cantidad que ingresa'), '1');
+    await user.type(screen.getByLabelText('Precio de compra por unidad (S/) *'), '10');
     await user.click(screen.getByRole('button', { name: 'Continuar' }));
     useAuthStore.setState((state) => ({ user: state.user ? { ...state.user, role: 'VENDEDOR' } : null }));
     await user.click(screen.getByRole('button', { name: 'Confirmar operación' }));

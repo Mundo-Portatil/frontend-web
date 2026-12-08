@@ -4,13 +4,13 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useAuthStore } from '../../../stores/authStore';
 import { listCompanies } from '../../foundation/companies/services/companyService';
-import { updateHardwareItem } from '../services/hardwareItemService';
+import { decommissionHardwareItem, updateHardwareItem } from '../services/hardwareItemService';
 import { CatalogUnitsPanel } from './CatalogUnitsPanel';
 import { getHardwareLifecycle, listHardwareUnits } from '../services/hardwareReadService';
 import type { HardwareItem } from '../hardwareModels';
 
 vi.mock('../../foundation/companies/services/companyService', () => ({ listCompanies: vi.fn() }));
-vi.mock('../services/hardwareItemService', () => ({ updateHardwareItem: vi.fn() }));
+vi.mock('../services/hardwareItemService', () => ({ decommissionHardwareItem: vi.fn(), updateHardwareItem: vi.fn() }));
 vi.mock('../services/hardwareReadService', () => ({ getHardwareLifecycle: vi.fn(), listHardwareUnits: vi.fn() }));
 const places = [{ locationId: 'central', locationName: 'Almacén Central', locationType: 'ALMACEN_CENTRAL', serializedCount: 1, quantityCount: 0, totalAvailable: 1 }];
 const item: HardwareItem = { id: 'unit', catalogId: 'product', locationId: 'central', serialNumber: 'SN-123', color: 'Plata', companyId: 'company-id', companyName: 'Mundo Portátil S.A.C.', companyRuc: '20601234567', status: 'EN_STOCK', purchasePrice: null, createdAt: '', updatedAt: '' };
@@ -134,4 +134,17 @@ it('lets inventory managers edit serial, color, company and price, and hides the
   await user.click(screen.getByText('Ver unidades'));
   await screen.findByText('Serie: SN-123');
   expect(screen.queryByRole('button', { name: /Editar unidad/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Dar de baja/ })).not.toBeInTheDocument();
+});
+
+it('lets inventory managers decommission a serialized unit from the catalog units panel', async () => {
+  vi.mocked(decommissionHardwareItem).mockResolvedValue({ ...item, status: 'DE_BAJA' });
+  const user = userEvent.setup();
+  render(<MemoryRouter><CatalogUnitsPanel catalogId="product" locations={places} /></MemoryRouter>);
+  await user.click(screen.getByText('Ver unidades'));
+  await user.click(await screen.findByRole('button', { name: 'Dar de baja serie SN-123' }));
+  await user.type(screen.getByLabelText('Motivo de la baja *'), 'Equipo dañado');
+  await user.click(screen.getByRole('button', { name: 'Confirmar baja' }));
+  expect(decommissionHardwareItem).toHaveBeenCalledWith('unit', 'Equipo dañado');
+  expect(await screen.findByText('Serie SN-123 dada de baja. Se actualizó el inventario.')).toBeInTheDocument();
 });

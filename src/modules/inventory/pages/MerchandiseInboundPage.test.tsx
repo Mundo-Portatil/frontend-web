@@ -35,6 +35,11 @@ beforeEach(() => {
   vi.mocked(receiveInventory).mockResolvedValue({ batchId: 'batch', locationId: 'central', locationName: 'Principal', totalItems: 1, totalUnits: 30, results: [{ catalogId: id, catalogSku: 'M170', catalogBrand: 'Logitech', catalogModel: 'M170', quantity: 30, hasSerialNumbers: false, serialsCreated: [], totalStockResulting: 30 }], createdAt: '' } satisfies UnifiedInboundResult);
 });
 function mount() { return render(<MemoryRouter><MerchandiseInboundPage /></MemoryRouter>); }
+async function reviewWithPrice(user: ReturnType<typeof userEvent.setup>) {
+  const price = screen.getByLabelText('Precio de compra por unidad (S/) *');
+  if (!(price as HTMLInputElement).value) await user.type(price, '100');
+  await user.click(screen.getByRole('button', { name: 'Revisar ingreso' }));
+}
 
 it('navigates to billing company management inside the active session without opening a blank tab', async () => {
   mount();
@@ -51,12 +56,12 @@ it('selects an existing model, reviews quantity and saves to the resolved centra
   mount();
   await screen.findByText(/Destino: Principal/);
   await selectCatalogProduct(user, 'Buscar modelo', 'Mouse · M170');
-  expect(screen.queryByLabelText(/Precio de compra por unidad/)).not.toBeInTheDocument();
+  expect(screen.getByLabelText('Precio de compra por unidad (S/) *')).toBeRequired();
   await user.selectOptions(screen.getByLabelText('Empresa de facturación *'), company.id);
   await user.clear(screen.getByLabelText('Unidades *'));
   await user.type(screen.getByLabelText('Unidades *'), '30');
   expect(screen.queryByLabelText('Series de las unidades')).not.toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Revisar ingreso' }));
+  await reviewWithPrice(user);
   const confirm = await screen.findByRole('button', { name: 'Confirmar ingreso' });
   expect(receiveInventory).not.toHaveBeenCalled();
   expect(screen.getByRole('heading', { name: 'Confirmar ingreso' })).toHaveFocus();
@@ -64,8 +69,27 @@ it('selects an existing model, reviews quantity and saves to the resolved centra
   expect(await screen.findByText('Ingreso registrado correctamente.')).toBeInTheDocument();
   expect(receiveInventory).toHaveBeenCalledTimes(1);
   expect(listCompanies).toHaveBeenCalledTimes(1);
-  expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: id, quantity: 30, hasSerialNumbers: false, companyId: company.id }] });
+  expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: id, quantity: 30, hasSerialNumbers: false, companyId: company.id, purchasePrice: 100 }] });
   expect(createCatalogItem).not.toHaveBeenCalled();
+});
+
+it('requires a purchase price before reviewing a new model inbound', async () => {
+  const user = userEvent.setup();
+  mount();
+  await screen.findByText(/Destino: Principal/);
+  await user.click(screen.getByLabelText('Modelo nuevo'));
+  for (const [label, value] of [['Marca *', 'Asus'], ['Modelo *', 'TUF F15']]) await user.type(screen.getByLabelText(label), value);
+  await user.selectOptions(screen.getByLabelText('Categoría *'), 'category');
+  await user.selectOptions(screen.getByLabelText('Cómo registrar las unidades'), 'false');
+  await user.click(screen.getByRole('button', { name: 'Continuar con el ingreso' }));
+  await user.selectOptions(screen.getByLabelText('Empresa de facturación *'), company.id);
+  await user.click(screen.getByRole('button', { name: 'Revisar ingreso' }));
+  expect(screen.getByLabelText('Precio de compra por unidad (S/) *')).toHaveFocus();
+  expect(screen.getByText('Indica un precio de compra válido, igual o mayor que cero.')).toBeInTheDocument();
+  expect(createCatalogItem).not.toHaveBeenCalled();
+  await user.type(screen.getByLabelText('Precio de compra por unidad (S/) *'), '125.50');
+  await user.click(screen.getByRole('button', { name: 'Revisar ingreso' }));
+  expect(screen.getByText('S/ 125.50')).toBeInTheDocument();
 });
 
 it('sends separate quantities for two billing companies in one operation', async () => {
@@ -83,11 +107,11 @@ it('sends separate quantities for two billing companies in one operation', async
   await user.clear(screen.getAllByLabelText('Unidades *')[1]);
   await user.type(screen.getAllByLabelText('Unidades *')[1], '10');
   expect(screen.getByText('Total: 30 unidades')).toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Revisar ingreso' }));
+  await reviewWithPrice(user);
   await user.click(await screen.findByRole('button', { name: 'Confirmar ingreso' }));
   expect(receiveInventory).toHaveBeenCalledWith({ items: [
-    { catalogId: id, quantity: 20, hasSerialNumbers: false, companyId: company.id },
-    { catalogId: id, quantity: 10, hasSerialNumbers: false, companyId: other.id },
+    { catalogId: id, quantity: 20, hasSerialNumbers: false, companyId: company.id, purchasePrice: 100 },
+    { catalogId: id, quantity: 10, hasSerialNumbers: false, companyId: other.id, purchasePrice: 100 },
   ] });
 });
 
@@ -119,11 +143,11 @@ it('prepares a new model without writing until the complete serialized intake is
   expect(within(screen.getByRole('group', { name: 'Unidad 2' })).getByLabelText(/Número de serie \*/)).toHaveValue('SN2');
   for (const select of screen.getAllByLabelText('Empresa de facturación *')) await user.selectOptions(select, company.id);
   await user.type(screen.getAllByLabelText('Color (opcional)')[0], 'Negro');
-  await user.click(screen.getByRole('button', { name: 'Revisar ingreso' }));
+  await reviewWithPrice(user);
   await user.click(await screen.findByRole('button', { name: 'Confirmar ingreso' }));
   await screen.findByText('Ingreso registrado correctamente.');
   expect(createCatalogItem).toHaveBeenCalledTimes(1);
-  expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: id, quantity: 2, hasSerialNumbers: true, serialEntries: [{ serialNumber: 'SN1', color: 'Negro', companyId: company.id }, { serialNumber: 'SN2', companyId: company.id }] }] });
+  expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: id, quantity: 2, hasSerialNumbers: true, purchasePrice: 100, serialEntries: [{ serialNumber: 'SN1', color: 'Negro', companyId: company.id }, { serialNumber: 'SN2', companyId: company.id }] }] });
   expect(createCatalogItem).toHaveBeenCalledWith(expect.not.objectContaining({ name: expect.anything(), sku: expect.anything() }));
   await user.click(screen.getByRole('button', { name: 'Registrar otro ingreso' }));
   await waitFor(() => expect(screen.getByRole('combobox', { name: 'Buscar modelo' })).toHaveValue(''));
@@ -163,9 +187,9 @@ it('omits bulk controls and captures free-text normalized or empty colors per un
   await user.type(within(unit3).getByLabelText(/Número de serie \*/), 'SN3');
   await user.selectOptions(within(unit3).getByLabelText('Empresa de facturación *'), company.id);
 
-  await user.click(screen.getByRole('button', { name: 'Revisar ingreso' }));
+  await reviewWithPrice(user);
   await user.click(await screen.findByRole('button', { name: 'Confirmar ingreso' }));
-  expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: id, quantity: 3, hasSerialNumbers: true, serialEntries: [
+  expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: id, quantity: 3, hasSerialNumbers: true, purchasePrice: 100, serialEntries: [
     { serialNumber: 'SN1', color: 'Negro', companyId: company.id },
     { serialNumber: 'SN2', color: 'Gris espacial', companyId: other.id },
     { serialNumber: 'SN3', companyId: company.id },
@@ -190,7 +214,7 @@ it('does not show a redundant creation warning while a new model is being receiv
   await user.selectOptions(screen.getByLabelText('Empresa de facturación *'), company.id);
   await user.clear(screen.getByLabelText('Unidades *'));
   await user.type(screen.getByLabelText('Unidades *'), '2');
-  await user.click(screen.getByRole('button', { name: 'Revisar ingreso' }));
+  await reviewWithPrice(user);
   await user.click(await screen.findByRole('button', { name: 'Confirmar ingreso' }));
   await waitFor(() => expect(createCatalogItem).toHaveBeenCalledTimes(1));
   expect(screen.queryByText(/ya fue creado|Falta confirmar el ingreso/)).not.toBeInTheDocument();
@@ -217,10 +241,10 @@ it('preserves hidden series after reducing quantity and rejects missing or repea
   const unit2Serial = within(screen.getByRole('group', { name: 'Unidad 2' })).getByLabelText(/Número de serie \*/);
   await user.type(unit1Serial, 'SN1');
   await user.selectOptions(screen.getAllByLabelText('Empresa de facturación *')[0], company.id);
-  await user.click(screen.getByRole('button', { name: 'Revisar ingreso' }));
+  await reviewWithPrice(user);
   expect(screen.getByRole('alert')).toHaveTextContent('Completa la serie de la unidad 2');
   await user.type(unit2Serial, 'sn1');
-  await user.click(screen.getByRole('button', { name: 'Revisar ingreso' }));
+  await reviewWithPrice(user);
   expect(screen.getByRole('alert')).toHaveTextContent('unidad 2 está repetida');
   await user.clear(unit2Serial); await user.type(unit2Serial, 'SN2');
   await user.clear(quantity); await user.type(quantity, '1');
@@ -228,7 +252,7 @@ it('preserves hidden series after reducing quantity and rejects missing or repea
   await user.clear(quantity); await user.type(quantity, '2');
   expect(within(screen.getByRole('group', { name: 'Unidad 2' })).getByLabelText(/Número de serie \*/)).toHaveValue('SN2');
   for (const select of screen.getAllByLabelText('Empresa de facturación *')) await user.selectOptions(select, company.id);
-  await user.click(screen.getByRole('button', { name: 'Revisar ingreso' }));
+  await reviewWithPrice(user);
   await screen.findByRole('button', { name: 'Confirmar ingreso' });
   expect(validateSerials).toHaveBeenLastCalledWith(['SN1', 'SN2']);
   expect(receiveInventory).not.toHaveBeenCalled();
@@ -250,16 +274,16 @@ it('registers a new quantity model without product code input and assigns quanti
   await user.clear(screen.getByLabelText('Unidades *'));
   await user.type(screen.getByLabelText('Unidades *'), '20');
   expect(screen.queryByRole('group', { name: 'Unidad 1' })).not.toBeInTheDocument();
-  await user.click(screen.getByRole('button', { name: 'Revisar ingreso' }));
+  await reviewWithPrice(user);
   expect(createCatalogItem).not.toHaveBeenCalled();
   expect(createCatalogItem).not.toHaveBeenCalled();
   await user.click(await screen.findByRole('button', { name: 'Confirmar ingreso' }));
   await screen.findByText('Ingreso registrado correctamente.');
   expect(createCatalogItem).toHaveBeenCalledWith(expect.not.objectContaining({ sku: expect.anything() }));
-  expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: id, quantity: 20, hasSerialNumbers: false, companyId: company.id }] });
+  expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: id, quantity: 20, hasSerialNumbers: false, companyId: company.id, purchasePrice: 100 }] });
 });
 
-it('receives a new used component through the serial flow without per-unit pricing fields', async () => {
+it('receives a new used component through the serial flow with its purchase price', async () => {
   const user = userEvent.setup(); mount();
   await screen.findByText(/Destino: Principal/);
   await user.click(screen.getByLabelText('Modelo nuevo'));
@@ -275,12 +299,12 @@ it('receives a new used component through the serial flow without per-unit prici
   expect(screen.queryByLabelText('Precio de venta por unidad')).not.toBeInTheDocument();
   await user.type(within(screen.getByRole('group', { name: 'Unidad 1' })).getByLabelText(/Número de serie \*/), 'RAM-8GB-001');
   await user.selectOptions(screen.getByLabelText('Empresa de facturación *'), company.id);
-  await user.click(screen.getByRole('button', { name: 'Revisar ingreso' }));
+  await reviewWithPrice(user);
   expect(await screen.findByText('Segunda mano', { selector: 'dd' })).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Confirmar ingreso' }));
   await screen.findByText('Ingreso registrado correctamente.');
   expect(createCatalogItem).toHaveBeenCalledWith(expect.objectContaining({ isSecondHand: true, minStockThreshold: 0, isSerialized: true }));
-  expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: id, quantity: 1, hasSerialNumbers: true, serialEntries: [{ serialNumber: 'RAM-8GB-001', companyId: company.id }] }] });
+  expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: id, quantity: 1, hasSerialNumbers: true, purchasePrice: 100, serialEntries: [{ serialNumber: 'RAM-8GB-001', companyId: company.id }] }] });
 });
 
 it('clears incompatible serials and used condition when a new model changes to quantity tracking', async () => {
@@ -305,9 +329,9 @@ it('clears incompatible serials and used condition when a new model changes to q
   expect(unit1Serial).toHaveValue('');
   await user.type(unit1Serial, 'NEW-SERIAL');
   await user.selectOptions(screen.getByLabelText('Empresa de facturación *'), company.id);
-  await user.click(screen.getByRole('button', { name: 'Revisar ingreso' }));
+  await reviewWithPrice(user);
   await user.click(await screen.findByRole('button', { name: 'Confirmar ingreso' }));
   await screen.findByText('Ingreso registrado correctamente.');
   expect(createCatalogItem).toHaveBeenCalledWith(expect.objectContaining({ isSecondHand: false, isSerialized: true, minStockThreshold: 2 }));
-  expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: id, quantity: 1, hasSerialNumbers: true, serialEntries: [{ serialNumber: 'NEW-SERIAL', companyId: company.id }] }] });
+  expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: id, quantity: 1, hasSerialNumbers: true, purchasePrice: 100, serialEntries: [{ serialNumber: 'NEW-SERIAL', companyId: company.id }] }] });
 });

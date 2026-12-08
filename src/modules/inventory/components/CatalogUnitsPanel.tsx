@@ -17,6 +17,7 @@ import type { CatalogDetail } from '../catalogModels';
 import type { HardwareItem, ItemStatus } from '../hardwareModels';
 import type { HardwareLifecycle, HardwareLifecycleEvent, HardwareListResult } from '../hardwareReadModels';
 import { getHardwareLifecycle, listHardwareUnits } from '../services/hardwareReadService';
+import { DecommissionUnitPanel } from './DecommissionUnitPanel';
 import { HardwareUnitEditor } from './HardwareUnitEditor';
 
 const STATUS_LABELS: Record<ItemStatus, string> = {
@@ -57,6 +58,7 @@ function UnitsList({ catalogId, locations }: { catalogId: string; locations: Sto
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<AppError | null>(null);
   const [editingUnitId, setEditingUnitId] = useState<string | null>(null);
+  const [decommissioningUnitId, setDecommissioningUnitId] = useState<string | null>(null);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [companiesError, setCompaniesError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -76,6 +78,7 @@ function UnitsList({ catalogId, locations }: { catalogId: string; locations: Sto
   async function startEdit(unit: HardwareItem) {
     setFeedback(null);
     setCompaniesError(null);
+    setDecommissioningUnitId(null);
     setEditingUnitId(unit.id);
     if (!companies.length) {
       try {
@@ -112,6 +115,20 @@ function UnitsList({ catalogId, locations }: { catalogId: string; locations: Sto
                       >
                         Editar unidad
                       </button>
+                      {item.status !== 'VENDIDO' && item.status !== 'DE_BAJA' && (
+                        <button
+                          type="button"
+                          className={SECONDARY_BUTTON_CLASS}
+                          aria-label={`Dar de baja serie ${item.serialNumber}`}
+                          onClick={() => {
+                            setFeedback(null);
+                            setEditingUnitId(null);
+                            setDecommissioningUnitId(item.id);
+                          }}
+                        >
+                          Dar de baja
+                        </button>
+                      )}
                     </Can>
                   </div>
                 </div>
@@ -125,6 +142,17 @@ function UnitsList({ catalogId, locations }: { catalogId: string; locations: Sto
                     onSaved={(updated) => {
                       setEditingUnitId(null);
                       setFeedback(`Unidad ${updated.serialNumber} actualizada correctamente.`);
+                      setRevision((value) => value + 1);
+                    }}
+                  />
+                )}
+                {decommissioningUnitId === item.id && (
+                  <DecommissionUnitPanel
+                    unit={item}
+                    onCancel={() => setDecommissioningUnitId(null)}
+                    onSaved={(updated) => {
+                      setDecommissioningUnitId(null);
+                      setFeedback(`Serie ${updated.serialNumber} dada de baja. Se actualizó el inventario.`);
                       setRevision((value) => value + 1);
                     }}
                   />

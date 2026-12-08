@@ -15,6 +15,7 @@ import { inboundQuantityStock, adjustQuantityStock, listQuantityStock } from '..
 import { listHardwareUnits } from '../services/hardwareReadService';
 import { CatalogProductPicker } from './CatalogProductPicker';
 import { HardwareUnitEditor } from './HardwareUnitEditor';
+import { DecommissionUnitPanel } from './DecommissionUnitPanel';
 import { QuantityStockEditor } from './QuantityStockEditor';
 import type { CatalogItem } from '../catalogModels';
 import type { HardwareItem, ItemStatus } from '../hardwareModels';
@@ -46,6 +47,7 @@ export function QuantityStockForm({ locations, companies, onSaved, onBusyChange,
   const [locationId, setLocationId] = useState(currentLocation?.id ?? '');
   const [companyId, setCompanyId] = useState('');
   const [quantity, setQuantity] = useState('');
+  const [purchasePrice, setPurchasePrice] = useState('');
   const [reason, setReason] = useState('');
   const [review, setReview] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -71,6 +73,7 @@ export function QuantityStockForm({ locations, companies, onSaved, onBusyChange,
     error: AppError | null;
   } | null>(null);
   const [editingUnit, setEditingUnit] = useState<HardwareItem | null>(null);
+  const [decommissioningUnit, setDecommissioningUnit] = useState<HardwareItem | null>(null);
   const [unitFeedback, setUnitFeedback] = useState<string | null>(null);
 
   const sendingRef = useRef(false);
@@ -177,6 +180,7 @@ export function QuantityStockForm({ locations, companies, onSaved, onBusyChange,
     setReview(false);
     setEditingBatch(null);
     setEditingUnit(null);
+    setDecommissioningUnit(null);
     setBatchFeedback(null);
     setUnitFeedback(null);
     setSerialSearch('');
@@ -206,6 +210,9 @@ export function QuantityStockForm({ locations, companies, onSaved, onBusyChange,
     if (!quantity.trim() || !Number.isSafeInteger(count) || count < (mode === 'inbound' ? 1 : 0)) {
       return reject(mode === 'inbound' ? 'Ingresa una cantidad entera mayor que cero.' : 'Ingresa el conteo total: un número entero igual o mayor que cero.', 'stock-quantity');
     }
+    if (mode === 'inbound' && (!purchasePrice.trim() || !Number.isFinite(Number(purchasePrice)) || Number(purchasePrice) < 0)) {
+      return reject('Indica un precio de compra válido, igual o mayor que cero.', 'stock-purchase-price');
+    }
     if (mode === 'adjust' && !reason.trim()) {
       return reject('El motivo del ajuste es obligatorio.', 'stock-reason');
     }
@@ -223,12 +230,13 @@ export function QuantityStockForm({ locations, companies, onSaved, onBusyChange,
     try {
       const result = mode === 'inbound'
         ? await inboundQuantityStock({
-            catalogId: catalogId.trim(), locationId, companyId, quantity: Number(quantity),
+            catalogId: catalogId.trim(), locationId, companyId, quantity: Number(quantity), purchasePrice: Number(purchasePrice),
           })
         : await adjustQuantityStock({ catalogId: catalogId.trim(), locationId, companyId, newQuantity: Number(quantity), reason: reason.trim() });
       if (getAccessToken() !== sessionToken || useAuthStore.getState().user?.id !== accountId) return;
       setReview(false);
       setQuantity('');
+      setPurchasePrice('');
       setReason('');
       setRefRevision((value) => value + 1);
       onSaved(result);
@@ -275,14 +283,14 @@ export function QuantityStockForm({ locations, companies, onSaved, onBusyChange,
               <div className="grid min-w-0 gap-4 sm:grid-cols-3">
                 <div>
                   <label htmlFor="stock-location" className={LABEL_CLASS}>Ubicación de ajuste</label>
-                  <select id="stock-location" name="location" value={locationId} onChange={(event) => { setLocationId(event.target.value); setUnitPage(1); setEditingUnit(null); }} className={TEXT_INPUT_CLASS} required>
+                  <select id="stock-location" name="location" value={locationId} onChange={(event) => { setLocationId(event.target.value); setUnitPage(1); setEditingUnit(null); setDecommissioningUnit(null); }} className={TEXT_INPUT_CLASS} required>
                     <option value="">Selecciona ubicación</option>
                     {activeLocations.map((location) => <option key={location.id} value={location.id}>{location.name}</option>)}
                   </select>
                 </div>
                 <div>
                   <label htmlFor="adjust-unit-status" className={LABEL_CLASS}>Estado de unidades</label>
-                  <select id="adjust-unit-status" value={unitStatus} onChange={(event) => { setUnitStatus(event.target.value as ItemStatus | ''); setUnitPage(1); }} className={TEXT_INPUT_CLASS}>
+                  <select id="adjust-unit-status" value={unitStatus} onChange={(event) => { setUnitStatus(event.target.value as ItemStatus | ''); setUnitPage(1); setDecommissioningUnit(null); }} className={TEXT_INPUT_CLASS}>
                     <option value="">Todos los estados</option>
                     <option value="EN_STOCK">En stock</option>
                     <option value="EN_GARANTIA">En garantía</option>
@@ -302,13 +310,14 @@ export function QuantityStockForm({ locations, companies, onSaved, onBusyChange,
                         if (event.key === 'Enter') {
                           event.preventDefault();
                           setSerialSearch(serialSearchDraft.trim());
+                          setDecommissioningUnit(null);
                           setUnitPage(1);
                         }
                       }}
                       placeholder="Serie…"
                       className={`${TEXT_INPUT_CLASS} min-w-0 flex-1`}
                     />
-                    <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={() => { setSerialSearch(serialSearchDraft.trim()); setUnitPage(1); }}>
+                    <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={() => { setSerialSearch(serialSearchDraft.trim()); setUnitPage(1); setDecommissioningUnit(null); }}>
                       Buscar
                     </button>
                   </div>
@@ -343,6 +352,19 @@ export function QuantityStockForm({ locations, companies, onSaved, onBusyChange,
                     />
                   )}
 
+                  {decommissioningUnit && (
+                    <DecommissionUnitPanel
+                      key={decommissioningUnit.id}
+                      unit={decommissioningUnit}
+                      onCancel={() => setDecommissioningUnit(null)}
+                      onSaved={(updated) => {
+                        setDecommissioningUnit(null);
+                        setUnitFeedback(`Serie ${updated.serialNumber} dada de baja. Se actualizó el inventario.`);
+                        setRefRevision((value) => value + 1);
+                      }}
+                    />
+                  )}
+
                   {!unitsResult.items.length ? (
                     <EmptyState message="No hay unidades serializadas para los filtros seleccionados." />
                   ) : (
@@ -360,14 +382,19 @@ export function QuantityStockForm({ locations, companies, onSaved, onBusyChange,
                               ].filter(Boolean).join(' · ')}
                             </p>
                           </div>
-                          <button
-                            type="button"
-                            className={SECONDARY_BUTTON_CLASS}
-                            aria-label={`Corregir unidad ${unit.serialNumber}`}
-                            onClick={() => { setUnitFeedback(null); setEditingUnit(unit); }}
-                          >
-                            Corregir unidad
-                          </button>
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              className={SECONDARY_BUTTON_CLASS}
+                              aria-label={`Corregir unidad ${unit.serialNumber}`}
+                              onClick={() => { setUnitFeedback(null); setDecommissioningUnit(null); setEditingUnit(unit); }}
+                            >
+                              Corregir unidad
+                            </button>
+                            {unit.status !== 'VENDIDO' && unit.status !== 'DE_BAJA' && (
+                              <button type="button" className={SECONDARY_BUTTON_CLASS} aria-label={`Dar de baja serie ${unit.serialNumber}`} onClick={() => { setUnitFeedback(null); setEditingUnit(null); setDecommissioningUnit(unit); }}>Dar de baja</button>
+                            )}
+                          </div>
                         </li>
                       ))}
                     </ul>
@@ -487,6 +514,12 @@ export function QuantityStockForm({ locations, companies, onSaved, onBusyChange,
                     {mode === 'inbound' ? 'Se suma a las unidades de esta ubicación y empresa.' : 'Reemplaza el saldo de la empresa seleccionada en esta ubicación.'}
                   </p>
                 </div>
+                {mode === 'inbound' && (
+                  <div>
+                    <label htmlFor="stock-purchase-price" className={LABEL_CLASS}>Precio de compra por unidad (S/) *</label>
+                    <input id="stock-purchase-price" name="purchasePrice" type="number" inputMode="decimal" min="0" step="0.01" value={purchasePrice} onChange={(event) => setPurchasePrice(event.target.value)} className={TEXT_INPUT_CLASS} required />
+                  </div>
+                )}
                 {mode === 'adjust' && (
                   <div>
                     <label htmlFor="stock-reason" className={LABEL_CLASS}>Motivo del ajuste</label>
@@ -508,6 +541,7 @@ export function QuantityStockForm({ locations, companies, onSaved, onBusyChange,
             <div className="min-w-0"><dt className="text-slate-500">Ubicación</dt><dd className="break-words font-medium text-slate-900">{placeName}</dd></div>
             <div className="min-w-0"><dt className="text-slate-500">Empresa de facturación</dt><dd className="break-words font-medium text-slate-900">{companyName}</dd></div>
             <div><dt className="text-slate-500">Operación</dt><dd className="font-medium text-slate-900">{mode === 'inbound' ? `Agregar ${quantity} unidades` : `Dejar ${quantity} unidades en total`}</dd></div>
+            {mode === 'inbound' && <div><dt className="text-slate-500">Precio de compra por unidad</dt><dd className="font-medium text-slate-900">S/ {Number(purchasePrice).toFixed(2)}</dd></div>}
             {mode === 'adjust' && <div className="min-w-0"><dt className="text-slate-500">Motivo</dt><dd className="whitespace-pre-wrap break-words font-medium text-slate-900">{reason.trim()}</dd></div>}
           </dl>
           <div className="flex flex-wrap gap-2">

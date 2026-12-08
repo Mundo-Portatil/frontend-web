@@ -5,3 +5,6 @@ export async function scanHardware(code: string, signal?: AbortSignal): Promise<
 export async function updateHardwareItem(id: string, payload: UpdateHardwareItemInput): Promise<HardwareItem> {
   return (await apiClient.patch<HardwareItem>(`/hardware-items/${encodeURIComponent(id)}`, payload)).data;
 }
+export async function decommissionHardwareItem(id: string, reason: string): Promise<HardwareItem> {
+  return (await apiClient.patch<HardwareItem>(`/hardware-items/${encodeURIComponent(id)}/decommission`, { reason })).data;
+}

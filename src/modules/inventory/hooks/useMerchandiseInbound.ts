@@ -20,6 +20,7 @@ export interface IntakeReview {
   model: IntakeModel;
   warehouse: Location;
   quantity: number;
+  purchasePrice: number;
   serialEntries: { serialNumber: string; color?: string; companyId: string }[];
   allocations: { companyId: string; quantity: number }[];
 }
@@ -50,6 +51,7 @@ export function useMerchandiseInbound() {
   const [revision, setRevision] = useState(0);
   const [model, setModelState] = useState<IntakeModel | null>(null);
   const [quantity, setQuantity] = useState('1');
+  const [purchasePrice, setPurchasePrice] = useState('');
   const [serialEntries, setSerialEntries] = useState<{ serialNumber: string; color: string; companyId: string }[]>([]);
   const [allocations, setAllocations] = useState<{ companyId: string; quantity: string }[]>([{ companyId: '', quantity: '1' }]);
   const [busy, setBusy] = useState(false);
@@ -91,6 +93,7 @@ export function useMerchandiseInbound() {
     if (operationPending.current || createdModelRef.current || uncertain) return;
     const sameNewDraft = next?.kind === 'new' && model?.kind === 'new'
       && (next.input.isSerialized !== false) === (model.input.isSerialized !== false);
+    if (model && (!next || model.kind !== next.kind || (model.kind === 'existing' && next.kind === 'existing' && model.item.id !== next.item.id))) setPurchasePrice('');
     setModelState(next);
     if (!sameNewDraft) setSerialEntries([]);
     setReview(null);
@@ -107,6 +110,8 @@ export function useMerchandiseInbound() {
     try {
       if (!warehouse || loading || referenceError) throw new Error('Es necesario un único Almacén Central activo.');
       if (!model) throw new Error('Selecciona un modelo existente o completa los datos de uno nuevo.');
+      const price = Number(purchasePrice);
+      if (!purchasePrice.trim() || !Number.isFinite(price) || price < 0) throw new Error('Indica un precio de compra válido, igual o mayor que cero.');
       const product = intakeModelData(model);
       if (product.isSecondHand && product.isSerialized === false) throw new Error('Los productos de segunda mano deben registrarse una por una, con serie o código. Selecciona un modelo con control individual.');
       if (model.kind === 'existing' && !model.item.active) throw new Error('Selecciona un modelo activo.');
@@ -128,7 +133,7 @@ export function useMerchandiseInbound() {
         if (!validation.allValid) throw new Error(`Series ya registradas: ${validation.existingSerials.join(', ')}`);
       }
       if (!mounted.current || getAccessToken() !== token || useAuthStore.getState().user?.id !== accountId || !canReceive()) return;
-      setReview({ model, warehouse, quantity: count, serialEntries: entries, allocations: parsedAllocations });
+      setReview({ model, warehouse, quantity: count, purchasePrice: price, serialEntries: entries, allocations: parsedAllocations });
     } catch (failure) {
       if (mounted.current && getAccessToken() === token && useAuthStore.getState().user?.id === accountId) setError(failure instanceof Error ? failure.message : asAppError(failure).message);
     } finally {
@@ -160,8 +165,8 @@ export function useMerchandiseInbound() {
       if (!currentSession()) return;
       writeStarted = true;
       const saved = await receiveInventory({ items: product.isSerialized
-        ? [{ catalogId: product.id, quantity: review.quantity, hasSerialNumbers: true, serialEntries: review.serialEntries.map((entry) => ({ serialNumber: entry.serialNumber, companyId: entry.companyId, ...(entry.color ? { color: entry.color } : {}) })) }]
-        : review.allocations.map((row) => ({ catalogId: product.id, quantity: row.quantity, hasSerialNumbers: false, companyId: row.companyId })) });
+        ? [{ catalogId: product.id, quantity: review.quantity, hasSerialNumbers: true, purchasePrice: review.purchasePrice, serialEntries: review.serialEntries.map((entry) => ({ serialNumber: entry.serialNumber, companyId: entry.companyId, ...(entry.color ? { color: entry.color } : {}) })) }]
+        : review.allocations.map((row) => ({ catalogId: product.id, quantity: row.quantity, hasSerialNumbers: false, companyId: row.companyId, purchasePrice: review.purchasePrice })) });
       if (!currentSession()) return;
       setResult(saved);
       setReview(null);
@@ -186,9 +191,9 @@ export function useMerchandiseInbound() {
   function reset() {
     if (operationPending.current || uncertain) return;
     createdModelRef.current = null;
-    setCreatedModel(null); setModelState(null); setQuantity('1'); setSerialEntries([]); setAllocations([{ companyId: '', quantity: '1' }]);
+    setCreatedModel(null); setModelState(null); setQuantity('1'); setPurchasePrice(''); setSerialEntries([]); setAllocations([{ companyId: '', quantity: '1' }]);
     setError(null); setReview(null); setResult(null);
   }
 
-  return { categories, companies, warehouse, loading, referenceError, reloadReferences: () => setRevision((value) => value + 1), model, setModel, quantity, setQuantity, serialEntries, setSerialEntries, allocations, setAllocations, busy, error, review, prepare, confirm, editReview, createdModel, result, uncertain, reset };
+  return { categories, companies, warehouse, loading, referenceError, reloadReferences: () => setRevision((value) => value + 1), model, setModel, quantity, setQuantity, purchasePrice, setPurchasePrice, serialEntries, setSerialEntries, allocations, setAllocations, busy, error, review, prepare, confirm, editReview, createdModel, result, uncertain, reset };
 }

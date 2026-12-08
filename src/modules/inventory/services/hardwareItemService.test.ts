@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { scanHardware, updateHardwareItem, validateSerials } from './hardwareItemService';
+import { decommissionHardwareItem, scanHardware, updateHardwareItem, validateSerials } from './hardwareItemService';
 import { apiClient } from '../../../services/api/axiosInstance';
 
 vi.mock('../../../services/api/axiosInstance', () => ({
@@ -26,4 +26,10 @@ it('patches a serialized hardware item with edited fields', async () => {
   vi.mocked(apiClient.patch).mockResolvedValue({ data: { id: 'unit-1', ...payload } });
   await expect(updateHardwareItem('unit/1', payload)).resolves.toMatchObject({ id: 'unit-1', ...payload });
   expect(apiClient.patch).toHaveBeenCalledWith('/hardware-items/unit%2F1', payload);
+});
+
+it('decommissions a serialized unit with a reason through the contracted endpoint', async () => {
+  vi.mocked(apiClient.patch).mockResolvedValue({ data: { id: 'unit-1', status: 'DE_BAJA' } });
+  await expect(decommissionHardwareItem('unit/1', 'Ingreso duplicado')).resolves.toMatchObject({ status: 'DE_BAJA' });
+  expect(apiClient.patch).toHaveBeenCalledWith('/hardware-items/unit%2F1/decommission', { reason: 'Ingreso duplicado' });
 });
