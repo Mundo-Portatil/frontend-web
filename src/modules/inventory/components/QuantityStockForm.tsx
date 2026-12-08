@@ -516,7 +516,7 @@ export function QuantityStockForm({ locations, companies, onSaved, onBusyChange,
                 </div>
                 {mode === 'inbound' && (
                   <div>
-                    <label htmlFor="stock-purchase-price" className={LABEL_CLASS}>Precio de compra por unidad (S/) *</label>
+                    <label htmlFor="stock-purchase-price" className={LABEL_CLASS}>Precio de compra (S/) *</label>
                     <input id="stock-purchase-price" name="purchasePrice" type="number" inputMode="decimal" min="0" step="0.01" value={purchasePrice} onChange={(event) => setPurchasePrice(event.target.value)} className={TEXT_INPUT_CLASS} required />
                   </div>
                 )}
@@ -541,7 +541,7 @@ export function QuantityStockForm({ locations, companies, onSaved, onBusyChange,
             <div className="min-w-0"><dt className="text-slate-500">Ubicación</dt><dd className="break-words font-medium text-slate-900">{placeName}</dd></div>
             <div className="min-w-0"><dt className="text-slate-500">Empresa de facturación</dt><dd className="break-words font-medium text-slate-900">{companyName}</dd></div>
             <div><dt className="text-slate-500">Operación</dt><dd className="font-medium text-slate-900">{mode === 'inbound' ? `Agregar ${quantity} unidades` : `Dejar ${quantity} unidades en total`}</dd></div>
-            {mode === 'inbound' && <div><dt className="text-slate-500">Precio de compra por unidad</dt><dd className="font-medium text-slate-900">S/ {Number(purchasePrice).toFixed(2)}</dd></div>}
+            {mode === 'inbound' && <div><dt className="text-slate-500">Precio de compra</dt><dd className="font-medium text-slate-900">S/ {Number(purchasePrice).toFixed(2)}</dd></div>}
             {mode === 'adjust' && <div className="min-w-0"><dt className="text-slate-500">Motivo</dt><dd className="whitespace-pre-wrap break-words font-medium text-slate-900">{reason.trim()}</dd></div>}
           </dl>
           <div className="flex flex-wrap gap-2">

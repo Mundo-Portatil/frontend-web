@@ -36,7 +36,7 @@ beforeEach(() => {
 });
 function mount() { return render(<MemoryRouter><MerchandiseInboundPage /></MemoryRouter>); }
 async function reviewWithPrice(user: ReturnType<typeof userEvent.setup>) {
-  const price = screen.getByLabelText('Precio de compra por unidad (S/) *');
+  const price = screen.getByLabelText('Precio de compra (S/) *');
   if (!(price as HTMLInputElement).value) await user.type(price, '100');
   await user.click(screen.getByRole('button', { name: 'Revisar ingreso' }));
 }
@@ -56,7 +56,7 @@ it('selects an existing model, reviews quantity and saves to the resolved centra
   mount();
   await screen.findByText(/Destino: Principal/);
   await selectCatalogProduct(user, 'Buscar modelo', 'Mouse · M170');
-  expect(screen.getByLabelText('Precio de compra por unidad (S/) *')).toBeRequired();
+  expect(screen.getByLabelText('Precio de compra (S/) *')).toBeRequired();
   await user.selectOptions(screen.getByLabelText('Empresa de facturación *'), company.id);
   await user.clear(screen.getByLabelText('Unidades *'));
   await user.type(screen.getByLabelText('Unidades *'), '30');
@@ -84,10 +84,10 @@ it('requires a purchase price before reviewing a new model inbound', async () =>
   await user.click(screen.getByRole('button', { name: 'Continuar con el ingreso' }));
   await user.selectOptions(screen.getByLabelText('Empresa de facturación *'), company.id);
   await user.click(screen.getByRole('button', { name: 'Revisar ingreso' }));
-  expect(screen.getByLabelText('Precio de compra por unidad (S/) *')).toHaveFocus();
+  expect(screen.getByLabelText('Precio de compra (S/) *')).toHaveFocus();
   expect(screen.getByText('Indica un precio de compra válido, igual o mayor que cero.')).toBeInTheDocument();
   expect(createCatalogItem).not.toHaveBeenCalled();
-  await user.type(screen.getByLabelText('Precio de compra por unidad (S/) *'), '125.50');
+  await user.type(screen.getByLabelText('Precio de compra (S/) *'), '125.50');
   await user.click(screen.getByRole('button', { name: 'Revisar ingreso' }));
   expect(screen.getByText('S/ 125.50')).toBeInTheDocument();
 });

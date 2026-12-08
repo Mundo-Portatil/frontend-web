@@ -52,13 +52,13 @@ describe('QuantityStockForm review', () => {
     const user = userEvent.setup();
     render(<QuantityStockForm locations={[place]} companies={[company]} onSaved={onSaved} />);
     await selectProduct();
-    expect(screen.getByLabelText('Precio de compra por unidad (S/) *')).toBeRequired();
+    expect(screen.getByLabelText('Precio de compra (S/) *')).toBeRequired();
     await user.selectOptions(screen.getByLabelText('Empresa de facturación *'), company.id);
     await user.type(screen.getByLabelText('Cantidad que ingresa'), '5');
     await user.click(screen.getByRole('button', { name: 'Continuar' }));
-    expect(screen.getByLabelText('Precio de compra por unidad (S/) *')).toHaveFocus();
+    expect(screen.getByLabelText('Precio de compra (S/) *')).toHaveFocus();
     expect(screen.getByRole('alert')).toHaveTextContent('precio de compra válido');
-    await user.type(screen.getByLabelText('Precio de compra por unidad (S/) *'), '12.5');
+    await user.type(screen.getByLabelText('Precio de compra (S/) *'), '12.5');
     await user.click(screen.getByRole('button', { name: 'Continuar' }));
     const review = screen.getByRole('region', { name: 'Confirmar registro' });
     expect(within(review).getByText('Mouse Logitech')).toBeInTheDocument();
@@ -66,7 +66,7 @@ describe('QuantityStockForm review', () => {
     expect(within(review).getByText('Almacén central')).toBeInTheDocument();
     expect(within(review).getByText(company.name)).toBeInTheDocument();
     expect(within(review).getByText('Agregar 5 unidades')).toBeInTheDocument();
-    expect(within(review).getByText('Precio de compra por unidad')).toBeInTheDocument();
+    expect(within(review).getByText('Precio de compra')).toBeInTheDocument();
     expect(within(review).getByText('S/ 12.50')).toBeInTheDocument();
     expect(within(review).getByRole('heading')).toHaveFocus();
     expect(inboundQuantityStock).not.toHaveBeenCalled();
@@ -170,7 +170,7 @@ describe('QuantityStockForm review', () => {
     await selectProduct();
     await user.selectOptions(screen.getByLabelText('Empresa de facturación *'), company.id);
     await user.type(screen.getByLabelText('Cantidad que ingresa'), '1');
-    await user.type(screen.getByLabelText('Precio de compra por unidad (S/) *'), '10');
+    await user.type(screen.getByLabelText('Precio de compra (S/) *'), '10');
     await user.click(screen.getByRole('button', { name: 'Continuar' }));
     useAuthStore.setState((state) => ({ user: state.user ? { ...state.user, role: 'VENDEDOR' } : null }));
     await user.click(screen.getByRole('button', { name: 'Confirmar operación' }));
