@@ -184,7 +184,7 @@ export function CompaniesPage() {
                 </div>
                 <div className="sm:col-span-2">
                   <label htmlFor="company-address" className={LABEL_CLASS}>Dirección fiscal</label>
-                  <textarea id="company-address" autoComplete="street-address" rows={2} value={address} onChange={(event) => { setAddress(event.target.value); setFieldErrors((current) => ({ ...current, address: undefined })); }} aria-invalid={Boolean(fieldErrors.address)} aria-describedby={fieldErrors.address ? 'company-address-error' : undefined} className={fieldErrors.address ? `${TEXT_INPUT_CLASS} ${TEXT_INPUT_INVALID_CLASS}` : TEXT_INPUT_CLASS} />
+                  <textarea id="company-address" autoComplete="street-address" rows={2} value={address} onChange={(event) => { setAddress(event.target.value); setFieldErrors((current) => ({ ...current, address: undefined })); }} aria-invalid={Boolean(fieldErrors.address)} aria-describedby={fieldErrors.address ? 'company-address-error' : undefined} className={`${TEXT_INPUT_CLASS} h-24 resize-none overflow-y-auto${fieldErrors.address ? ` ${TEXT_INPUT_INVALID_CLASS}` : ''}`} />
                   {fieldErrors.address && <p id="company-address-error" className="mt-1 text-sm text-red-600">{fieldErrors.address}</p>}
                 </div>
                 {editing && <div className="sm:col-span-2"><label htmlFor="company-active" className={LABEL_CLASS}>Estado de la empresa</label><select id="company-active" value={String(active)} onChange={(event) => setActive(event.target.value === 'true')} className={TEXT_INPUT_CLASS}><option value="true">Activa</option><option value="false">Inactiva</option></select></div>}
