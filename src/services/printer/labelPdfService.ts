@@ -25,7 +25,7 @@ const MODULE_MM = 25.4 / 300 * 3;
 const QUIET_MODULES = 10;
 const MARGIN_MM = 2;
 const PT_MM = 25.4 / 72;
-const PRINTER_MAX_PRINT_WIDTH_MM = 58;
+const PRINTER_MAX_PRINT_WIDTH_MM = 86.3;
 const MIN_PHYSICAL_EDGE_MARGIN_MM = 1;
 const MIN_BARCODE_HEIGHT_MM = 6;
 export interface LabelPdfOptions { widthMm?: number; heightMm?: number }
@@ -64,7 +64,7 @@ function fitTextLines(
 function planLabelSheets(labels: readonly PrintableBarcodeLabel[], options: LabelPdfOptions): LabelDrawing[] {
   if (!labels.length) throw new Error('Selecciona al menos una etiqueta.');
   const { widthMm: width, heightMm: height } = options;
-  if (!width || !height || !Number.isFinite(width) || !Number.isFinite(height) || width !== 62 || (height !== 29 && (height < 30 || height > 1000))) throw new Error('Selecciona DK-11209 (62 × 29 mm) o DK-22205 con un largo de 30 a 1000 mm.');
+  if (width !== 90.3 || height !== 29) throw new Error('La etiqueta debe medir 90,3 × 29 mm.');
   const measure = new jsPDF({ unit: 'mm' });
   return labels.map(label => {
     const ingressDate = formatIngressDate(label.ingressDate);
@@ -72,8 +72,7 @@ function planLabelSheets(labels: readonly PrintableBarcodeLabel[], options: Labe
     const barsWidth = bits.length * MODULE_MM;
     const quietWidth = QUIET_MODULES * MODULE_MM;
     const barcodeWidth = barsWidth + quietWidth * 2;
-    // The 58 mm limit applies to inked bars. Mandatory blank quiet zones may
-    // extend into the unprinted edge of the 62 mm media.
+    // The inked bars and quiet zones must fit the 90.3 mm media.
     if (barsWidth > PRINTER_MAX_PRINT_WIDTH_MM || barcodeWidth > width - MIN_PHYSICAL_EDGE_MARGIN_MM * 2) {
       throw new Error('Este código necesita más ancho imprimible para conservar barras de 3 puntos y zonas silenciosas de 10 módulos. No se redujo su tamaño porque podría perder legibilidad.');
     }
@@ -110,7 +109,7 @@ function planLabelSheets(labels: readonly PrintableBarcodeLabel[], options: Labe
     const footerBottomOffset = footer.lineStep * (footer.lines.length - 1);
     const blockTop = dividerY + (compact ? 1.4 : 1.8);
     const barcodeHeight = Math.min(compact ? 7.2 : 10.5, height - 2.6 - blockTop - (barcodeY + footerGap + footerBottomOffset));
-    if (barcodeHeight < MIN_BARCODE_HEIGHT_MM) throw new Error('El nombre, modelo y número de serie no dejan altura suficiente para un código de barras legible. Usa DK-22205 con mayor largo.');
+    if (barcodeHeight < MIN_BARCODE_HEIGHT_MM) throw new Error('El nombre, modelo y número de serie no dejan altura suficiente para un código de barras legible en esta etiqueta.');
     const blockBottom = barcodeY + barcodeHeight + footerGap + footerBottomOffset;
     const verticalOffset = Math.max(0, (height - 2.6 - blockTop - blockBottom) / 2);
     const bodyOffset = blockTop + verticalOffset;

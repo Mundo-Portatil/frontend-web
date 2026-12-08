@@ -21,7 +21,7 @@ const STATUS: Record<ItemStatus, string> = { EN_STOCK: 'Disponible', VENDIDO: 'V
 class LabelSelectionError extends Error {}
 type LabelData = { barcodeValue: string; title: string; specsSummary?: string; locationName?: string; ingressDate?: string | null; hardwareItemId?: string; entryDate?: string };
 type SelectedUnit = { serialNumber: string; createdAt: string };
-type LabelFormat = '' | 'DK-11209' | 'DK-22205';
+const LABEL_SIZE = { widthMm: 90.3, heightMm: 29 } as const;
 
 export function InventoryLabelsPage() {
   const [model, setModel] = useState<CatalogItem | null>(null);
@@ -39,8 +39,6 @@ function LabelSelection({ model, locationId, locationName }: { model: CatalogIte
   const [copies, setCopies] = useState('1');
   const [companyId, setCompanyId] = useState('');
   const [stockCompanies, setStockCompanies] = useState<StockCompanyOption[]>([]);
-  const [labelFormat, setLabelFormat] = useState<LabelFormat>('');
-  const [heightMm, setHeightMm] = useState('50');
   const [units, setUnits] = useState<HardwareItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -129,9 +127,7 @@ function LabelSelection({ model, locationId, locationName }: { model: CatalogIte
     if (sending.current) return;
     setError(null);
     const count = Number(copies);
-    if (!labelFormat) { setError('Selecciona el formato de etiqueta instalado.'); return; }
-    const dimensions = labelFormat === 'DK-11209' ? { widthMm: 62, heightMm: 29 } : { widthMm: 62, heightMm: Number(heightMm) };
-    if (labelFormat === 'DK-22205' && (!heightMm || !Number.isFinite(dimensions.heightMm) || dimensions.heightMm < 30 || dimensions.heightMm > 1000)) { setError('El largo del rollo continuo debe ser de 30 a 1000 mm.'); return; }
+    const dimensions = LABEL_SIZE;
     if (!model.isSerialized && (!copies.trim() || !Number.isSafeInteger(count) || count < 1 || count > 100)) { setError('Indica entre 1 y 100 copias.'); return; }
     if (model.isSerialized && !Object.keys(selected).length) { setError('Selecciona al menos una unidad.'); return; }
     sending.current = true; setBusy(true);
@@ -148,8 +144,7 @@ function LabelSelection({ model, locationId, locationName }: { model: CatalogIte
       if (!data.length) throw new LabelSelectionError('No se recibieron etiquetas. Intenta nuevamente.');
       if (model.isSerialized && (!data.every((label) => 'hardwareItemId' in label && Object.hasOwn(selected, String(label.hardwareItemId)) && label.barcodeValue === selected[String(label.hardwareItemId)].serialNumber) || data.length !== Object.keys(selected).length || new Set(data.map((label) => 'hardwareItemId' in label ? String(label.hardwareItemId) : '')).size !== data.length)) throw new LabelSelectionError('Las etiquetas recibidas no coinciden con las unidades seleccionadas.');
       if (!model.isSerialized && (data.length !== count || !data.every((label) => label.barcodeValue === model.sku))) throw new LabelSelectionError('Las etiquetas recibidas no coinciden con el producto y las copias solicitadas.');
-      // Preserve validated data when a format or popup fails; changing the
-      // print format must not request another label batch from the server.
+      // Preserve validated data when a popup fails to avoid repeating the request.
       const title = model.brand.trim() || 'Producto';
       const printable = data.map((label) => ({
         ...label,
@@ -237,10 +232,7 @@ function LabelSelection({ model, locationId, locationName }: { model: CatalogIte
       </div>
     )}
     <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-end sm:justify-between">
-      <div className="flex min-w-0 flex-wrap items-end gap-3">
-        <div className="min-w-52"><label htmlFor="label-format" className={LABEL_CLASS}>Formato de etiqueta</label><select id="label-format" disabled={busy} value={labelFormat} onChange={event => { setLabelFormat(event.target.value as LabelFormat); clearPreview(); setError(null); }} className={TEXT_INPUT_CLASS}><option value="">Selecciona un formato</option><option value="DK-11209">DK-11209 — 29 × 62 mm</option><option value="DK-22205">DK-22205 — Continuo de 62 mm</option></select></div>
-        {labelFormat === 'DK-22205' && <div className="w-32"><label htmlFor="label-length" className={LABEL_CLASS}>Largo (mm)</label><input id="label-length" type="number" min="30" max="1000" step="1" value={heightMm} onChange={event => { setHeightMm(event.target.value); clearPreview(); setError(null); }} className={TEXT_INPUT_CLASS} /></div>}
-      </div>
+      <p className="text-sm text-slate-600">Etiqueta horizontal · 90,3 × 29 mm</p>
       <div className="flex flex-wrap gap-2"><button ref={previewTrigger} type="button" disabled={busy || loading} onClick={() => void generate('preview')} className={SECONDARY_BUTTON_CLASS}>Vista previa</button><button type="button" disabled={busy || loading} onClick={() => void generate('download')} className={PRIMARY_BUTTON_CLASS}>{busy ? 'Preparando…' : 'Descargar PDF'}</button></div>
     </div>
     {previewSheets && <LabelPreviewDialog sheets={previewSheets} labels={labels ?? []} returnFocus={previewTrigger} onClose={clearPreview} onPrint={() => printSheets.current?.(previewSheets)} />}

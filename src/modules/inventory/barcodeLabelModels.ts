@@ -11,7 +11,7 @@ export interface ModelBarcodeLabel {
   title: string;
   specsSummary: string;
   locationName: string;
-  price: number | null;
+  purchasePrice: number | null;
   copyNumber: number;
   totalCopies: number;
   entryDate?: string;
