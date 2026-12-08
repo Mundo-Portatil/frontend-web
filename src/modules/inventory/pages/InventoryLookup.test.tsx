@@ -15,7 +15,7 @@ vi.mock('../services/catalogService', () => ({ listCatalog: vi.fn(), getCatalogD
 vi.mock('../services/categoryService', () => ({ listCategories: vi.fn() }));
 vi.mock('../services/hardwareItemService', () => ({ scanHardware: vi.fn() }));
 const product = { id: 'p', name: 'Lenovo Legion', brand: 'Lenovo', model: 'Legion', categoryId: 'laptops', sku: 'NB', isSerialized: true, active: true } as CatalogItem;
-const unit = { id: 'unit', catalogId: 'p', serialNumber: 'PF3A8K2M', locationId: 'central', locationName: 'Almacén central', status: 'EN_STOCK', costPrice: null, salePrice: null, createdAt: '', updatedAt: '' } satisfies HardwareItem;
+const unit = { id: 'unit', catalogId: 'p', serialNumber: 'PF3A8K2M', locationId: 'central', locationName: 'Almacén central', status: 'EN_STOCK', purchasePrice: null, createdAt: '', updatedAt: '' } satisfies HardwareItem;
 const empty = { items: [], page: 1, limit: 50, total: 0 };
 beforeEach(() => {
   vi.resetAllMocks();
@@ -72,6 +72,24 @@ it('debounces automatic text search, preserves filters and clears back to the ca
   fireEvent.change(input, { target: { value: '' } });
   await waitFor(() => expect(listCatalog).toHaveBeenLastCalledWith({ page: 1, limit: 50, categoryId: 'laptops', search: undefined }, expect.any(AbortSignal)));
   expect(screen.queryByRole('button', { name: 'Buscar' })).not.toBeInTheDocument();
+});
+it('shows all partial brand and model matches in the product list', async () => {
+  const f15 = { ...product, id: 'f15', name: 'Asus TUF F15', brand: 'Asus', model: 'TUF F15', sku: 'MP-CAT-SDXTKD', totalStock: 3 };
+  const other = { ...product, id: 'other', name: 'Asus TUF fatdy', brand: 'Asus', model: 'TUF fatdy', sku: 'MP-CAT-OTHER', totalStock: 7 };
+  vi.mocked(listCatalog).mockImplementation(async (query) => ({
+    items: query?.search === 'tuf' ? [f15, other] : query?.search === 'f15' ? [f15] : [],
+    total: query?.search === 'tuf' ? 2 : query?.search === 'f15' ? 1 : 0,
+    page: 1, limit: 50,
+  }));
+  mount();
+  enter('asus tuf');
+  expect(await screen.findByText('Asus TUF F15')).toBeInTheDocument();
+  expect(screen.getByText('Asus TUF fatdy')).toBeInTheDocument();
+  expect(screen.getByText('Página 1 · 2 productos')).toBeInTheDocument();
+  enter('asus tuf f15');
+  await waitFor(() => expect(screen.getByText('Página 1 · 1 productos')).toBeInTheDocument());
+  expect(screen.getByText('Asus TUF F15')).toBeInTheDocument();
+  expect(screen.queryByText('Asus TUF fatdy')).not.toBeInTheDocument();
 });
 it('respects model category and active filters when a series matches', async () => {
   vi.mocked(scanHardware).mockResolvedValue(unit);

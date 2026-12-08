@@ -35,11 +35,41 @@ function enrichModelFromDetail(detail: CatalogDetail, locationId?: string): Cata
   };
 }
 
+function normalizeSearch(value: string): string {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+/** GET /catalog searches each field separately; combine words after fetching a selective token. */
+async function listMatchingCatalog(query: CatalogQuery, signal: AbortSignal): Promise<CatalogPageResult> {
+  const words = query.search?.trim().split(/\s+/).filter(Boolean) ?? [];
+  if (words.length < 2) return listCatalog(query, signal);
+
+  const modelWords = words.slice(1);
+  const token = modelWords.reduce((longest, word) => word.length >= longest.length ? word : longest, '');
+  const normalizedWords = words.map(normalizeSearch);
+  const matches: CatalogItem[] = [];
+  let loaded = 0;
+  for (let page = 1; ; page += 1) {
+    if (signal.aborted) throw new DOMException('Search cancelled', 'AbortError');
+    const candidates = await listCatalog({ ...query, search: token, page, limit: 50 }, signal);
+    for (const candidate of candidates.items) {
+      const searchable = normalizeSearch([candidate.brand, candidate.model, candidate.sku, candidate.processor].filter(Boolean).join(' '));
+      if (normalizedWords.every((word) => searchable.includes(word))) matches.push(candidate);
+    }
+    loaded += candidates.items.length;
+    if (loaded >= candidates.total) break;
+    if (!candidates.items.length) throw new Error('No se pudo completar la búsqueda. Intenta nuevamente.');
+  }
+  const page = query.page ?? 1;
+  const limit = query.limit ?? 50;
+  return { items: matches.slice((page - 1) * limit, page * limit), total: matches.length, page, limit };
+}
+
 /** Resolve a series through its catalogId, never by copying the unit into the catalogue. */
 export async function searchCatalog(query: CatalogQuery, searchUnits: boolean, signal: AbortSignal): Promise<CatalogSearchResult> {
-  if (!searchUnits || !query.search) return { result: await listCatalog(query, signal) };
+  if (!searchUnits || !query.search) return { result: await listMatchingCatalog(query, signal) };
   const [catalog, scan] = await Promise.allSettled([
-    listCatalog(query, signal), scanHardware(query.search, signal),
+    listMatchingCatalog(query, signal), scanHardware(query.search, signal),
   ]);
   if (signal.aborted) throw new DOMException('Search cancelled', 'AbortError');
   if (scan.status === 'fulfilled') {
@@ -59,29 +89,5 @@ export async function searchCatalog(query: CatalogQuery, searchUnits: boolean, s
   }
   if (catalog.status === 'rejected') throw catalog.reason;
   const failure = asAppError(scan.reason);
-  let result = catalog.value;
-  const words = query.search.trim().split(/\s+/);
-  // The API searches brand/model separately. For a displayed combined name,
-  // enumerate real candidates before filtering and paginating the full set.
-  if (result.total === 0 && words.length > 1) {
-    const token = [...words].sort((a, b) => b.length - a.length)[0];
-    const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().replace(/\s+/g, ' ').trim();
-    const term = normalize(query.search);
-    const matches = new Map<string, CatalogDetail['item']>();
-    let loaded = 0;
-    for (let page = 1; ; page += 1) {
-      if (signal.aborted) throw new DOMException('Search cancelled', 'AbortError');
-      const candidates = await listCatalog({ ...query, search: token, page, limit: 50 }, signal);
-      for (const candidate of candidates.items) {
-        if (normalize(candidate.name || `${candidate.brand} ${candidate.model}`).includes(term)) matches.set(candidate.id, candidate);
-      }
-      loaded += candidates.items.length;
-      if (loaded >= candidates.total) break;
-      if (!candidates.items.length) throw new Error('No se pudo completar la búsqueda. Intenta nuevamente.');
-    }
-    const items = [...matches.values()];
-    const page = query.page ?? 1; const limit = query.limit ?? 50;
-    result = { items: items.slice((page - 1) * limit, page * limit), total: items.length, page, limit };
-  }
-  return { result, ...(failure.status === 404 ? {} : { unitError: failure.message }) };
+  return { result: catalog.value, ...(failure.status === 404 ? {} : { unitError: failure.message }) };
 }

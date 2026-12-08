@@ -12,7 +12,7 @@ beforeEach(() => {
   vi.mocked(listCatalog).mockResolvedValue({ items: [product], total: 1, page: 1, limit: 50 });
 });
 
-it.each(['Logitech', 'M170'])('searches %s and selects with keyboard without submitting the surrounding form', async (search) => {
+it.each(['Logitech', 'M170'])('selects the sole %s search result without submitting the surrounding form', async (search) => {
   const submit = vi.fn((event) => event.preventDefault());
   const selected = vi.fn();
   const user = userEvent.setup();
@@ -20,12 +20,68 @@ it.each(['Logitech', 'M170'])('searches %s and selects with keyboard without sub
   const input = screen.getByRole('combobox', { name: 'Producto por cantidad' });
   await user.type(input, `${search}{Enter}`);
   await waitFor(() => expect(listCatalog).toHaveBeenLastCalledWith({ active: true, page: 1, limit: 50, search }, expect.any(AbortSignal)));
-  await screen.findByRole('option', { name: 'Mouse Logitech · M170' });
-  await user.keyboard('{ArrowDown}{Enter}');
-  expect(selected).toHaveBeenCalledWith(product);
+  await waitFor(() => expect(selected).toHaveBeenCalledWith(product));
+  expect(screen.queryByRole('option')).not.toBeInTheDocument();
   expect(input).toHaveValue('Mouse Logitech · M170');
   expect(input).toHaveAttribute('aria-expanded', 'false');
   expect(submit).not.toHaveBeenCalled();
+});
+
+it('keeps choices visible when a search matches more than one product', async () => {
+  const second = { ...product, id: 'mouse-2', name: 'Mouse inalámbrico', sku: 'M171' };
+  vi.mocked(listCatalog).mockResolvedValue({ items: [product, second], total: 2, page: 1, limit: 50 });
+  const onSelect = vi.fn();
+  const user = userEvent.setup();
+  render(<CatalogProductPicker id="product" onChange={vi.fn()} onSelect={onSelect} />);
+  await user.type(screen.getByRole('combobox'), 'Mouse{Enter}');
+  await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(2));
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
+it('selects a unique exact SKU even when the search has other partial matches', async () => {
+  const second = { ...product, id: 'mouse-2', name: 'Mouse M170 Plus', sku: 'M170-PLUS' };
+  vi.mocked(listCatalog).mockResolvedValue({ items: [product, second], total: 2, page: 1, limit: 50 });
+  const onSelect = vi.fn();
+  const user = userEvent.setup();
+  render(<CatalogProductPicker id="product" onChange={vi.fn()} onSelect={onSelect} />);
+  await user.type(screen.getByRole('combobox'), 'M170{Enter}');
+  await waitFor(() => expect(onSelect).toHaveBeenCalledWith(product));
+  expect(screen.queryByRole('option')).not.toBeInTheDocument();
+});
+
+it('selects an exact product code after typing it, without Enter', async () => {
+  const onSelect = vi.fn();
+  const user = userEvent.setup();
+  render(<CatalogProductPicker id="product" onChange={vi.fn()} onSelect={onSelect} />);
+  await user.type(screen.getByRole('combobox'), 'M170');
+  await waitFor(() => expect(onSelect).toHaveBeenCalledWith(product));
+  expect(screen.getByRole('combobox')).toHaveValue('Mouse Logitech · M170');
+});
+
+it('finds a brand and model across separate backend fields and selects the exact name', async () => {
+  const laptop = { ...product, id: 'asus', brand: 'Asus', model: 'TUF F15', name: 'Asus TUF F15', sku: 'MP-CAT-SDXTKD', isSerialized: true };
+  const other = { ...product, id: 'other', brand: 'Asus', model: 'ROG F15', name: 'Asus ROG F15', sku: 'MP-CAT-OTHER', isSerialized: true };
+  vi.mocked(listCatalog).mockImplementation(async (query) => ({
+    items: query?.search === 'f15' ? [laptop, other] : [], total: query?.search === 'f15' ? 2 : 0, page: 1, limit: 50,
+  }));
+  const onSelect = vi.fn();
+  const user = userEvent.setup();
+  render(<CatalogProductPicker id="product" onChange={vi.fn()} onSelect={onSelect} />);
+  await user.type(screen.getByRole('combobox'), 'asus tuf f15');
+  await waitFor(() => expect(listCatalog).toHaveBeenLastCalledWith({ active: true, page: 1, limit: 50, search: 'f15' }, expect.any(AbortSignal)));
+  await waitFor(() => expect(onSelect).toHaveBeenCalledWith(laptop));
+  expect(screen.getByRole('combobox')).toHaveValue('Asus TUF F15 · MP-CAT-SDXTKD');
+});
+
+it('does not select a partial model while typing', async () => {
+  const laptop = { ...product, id: 'asus', brand: 'Asus', model: 'TUF F15', name: 'Asus TUF F15', sku: 'MP-CAT-SDXTKD' };
+  vi.mocked(listCatalog).mockResolvedValue({ items: [laptop], total: 1, page: 1, limit: 50 });
+  const onSelect = vi.fn();
+  const user = userEvent.setup();
+  render(<CatalogProductPicker id="product" onChange={vi.fn()} onSelect={onSelect} />);
+  await user.type(screen.getByRole('combobox'), 'TUF');
+  expect(await screen.findByRole('option', { name: 'Asus TUF F15 · MP-CAT-SDXTKD' })).toBeInTheDocument();
+  expect(onSelect).not.toHaveBeenCalled();
 });
 
 it('automatically skips pages containing only serialised products before announcing results', async () => {
@@ -91,10 +147,10 @@ it('ignores an obsolete response after starting another search', async () => {
   const user = userEvent.setup();
   render(<CatalogProductPicker id="product" serialized={false} onChange={vi.fn()} />);
   await user.type(screen.getByRole('combobox'), 'M170{Enter}');
-  await screen.findByRole('option', { name: 'Mouse Logitech · M170' });
+  await waitFor(() => expect(screen.getByRole('combobox')).toHaveValue('Mouse Logitech · M170'));
   finish({ items: [{ ...product, name: 'Resultado obsoleto' }], total: 1, page: 1, limit: 50 });
   await waitFor(() => expect(screen.queryByRole('option', { name: /obsoleto/ })).not.toBeInTheDocument());
-  expect(screen.getByRole('option', { name: 'Mouse Logitech · M170' })).toBeInTheDocument();
+  expect(screen.getByRole('combobox')).toHaveValue('Mouse Logitech · M170');
 });
 
 it('closes with Escape and does not change values when disabled', async () => {

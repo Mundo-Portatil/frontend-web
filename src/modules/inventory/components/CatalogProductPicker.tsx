@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { asAppError, type AppError } from '../../../services/api/errors';
 import { ErrorState } from '../../../components/feedback/ErrorState';
 import { SECONDARY_BUTTON_CLASS, TEXT_INPUT_CLASS, LABEL_CLASS } from '../../../utils/formStyles';
@@ -22,6 +22,7 @@ interface CatalogProductPickerProps {
 }
 
 interface ProductResults {
+  term: string;
   items: CatalogItem[];
   nextPage: number;
   hasMore: boolean;
@@ -32,8 +33,26 @@ interface ProductResults {
 }
 
 const EMPTY_RESULTS: ProductResults = {
-  items: [], nextPage: 1, hasMore: false, hasOtherType: false, hasInactive: false, hasNoStockInLocation: false, stockMap: {},
+  term: '', items: [], nextPage: 1, hasMore: false, hasOtherType: false, hasInactive: false, hasNoStockInLocation: false, stockMap: {},
 };
+
+function normalizeSearch(value?: string | null): string {
+  return (value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().trim();
+}
+
+/** The API searches each field separately, so a brand + model phrase needs one server token and local matching. */
+function searchParts(term: string): { serverTerm: string; words: string[] } {
+  const words = normalizeSearch(term).split(/\s+/).filter(Boolean);
+  const tokens = term.trim().split(/\s+/).filter(Boolean);
+  const modelWords = tokens.length > 1 ? tokens.slice(1) : tokens;
+  const serverTerm = modelWords.reduce((longest, word) => word.length >= longest.length ? word : longest, '');
+  return { serverTerm, words };
+}
+
+function matchesWords(item: CatalogItem, words: string[]): boolean {
+  const searchable = normalizeSearch([item.brand, item.model, item.sku, item.processor].filter(Boolean).join(' '));
+  return words.every((word) => searchable.includes(word));
+}
 
 /** Skip pages without selectable products instead of announcing a false empty result. */
 async function findProducts(
@@ -45,15 +64,18 @@ async function findProducts(
   checkAvailability: ((catalogItem: CatalogItem, locationId: string, signal: AbortSignal) => Promise<number>) | undefined,
   signal: AbortSignal,
 ): Promise<ProductResults> {
-  const found: ProductResults = { ...EMPTY_RESULTS, items: [], nextPage: firstPage, stockMap: {} };
+  const found: ProductResults = { ...EMPTY_RESULTS, term, items: [], nextPage: firstPage, stockMap: {} };
+  const { serverTerm, words } = searchParts(term);
   do {
     const page = found.nextPage;
-    const result = await listCatalog({ page, limit: 50, ...(activeOnly ? { active: true } : {}), ...(term ? { search: term } : {}) }, signal);
+    const result = await listCatalog({ page, limit: 50, ...(activeOnly ? { active: true } : {}), ...(serverTerm ? { search: serverTerm } : {}) }, signal);
     if (signal.aborted) return found;
     found.nextPage = page + 1;
     found.hasMore = result.items.length > 0 && page * (result.limit > 0 ? result.limit : 50) < result.total;
     for (const item of result.items) {
-      if (serialized !== undefined && item.isSerialized !== serialized) {
+      if (words.length > 1 && !matchesWords(item, words)) {
+        continue;
+      } else if (serialized !== undefined && item.isSerialized !== serialized) {
         found.hasOtherType = true;
       } else if (activeOnly && item.active !== true) {
         found.hasInactive = true;
@@ -93,6 +115,7 @@ export function CatalogProductPicker({
 }: CatalogProductPickerProps) {
   const [search, setSearch] = useState('');
   const [term, setTerm] = useState('');
+  const [committedTerm, setCommittedTerm] = useState<string | null>(null);
   const [results, setResults] = useState<ProductResults>(EMPTY_RESULTS);
   const [selected, setSelected] = useState<CatalogItem | null>(null);
   const [loading, setLoading] = useState(true);
@@ -135,21 +158,36 @@ export function CatalogProductPicker({
     }
   }, [activeIndex, expanded, id]);
 
-  function choose(item: CatalogItem) {
+  const choose = useCallback((item: CatalogItem) => {
     if (disabled) return;
     setSelected(item);
     setSearch(`${item.name} · ${item.sku}`);
+    setCommittedTerm(null);
     setActiveIndex(-1);
     onChange(item.id);
     onSelect?.(item);
     inputRef.current?.focus();
     setOpen(false);
-  }
+  }, [disabled, onChange, onSelect]);
+
+  useEffect(() => {
+    if (selected || disabled || busy || error || !term || results.term !== term) return;
+    const normalizedTerm = normalizeSearch(term);
+    const exactSku = results.items.filter((item) => normalizeSearch(item.sku) === normalizedTerm);
+    const exactName = results.hasMore ? [] : results.items.filter((item) => normalizeSearch(item.name) === normalizedTerm || normalizeSearch(item.model) === normalizedTerm);
+    const candidate = exactSku.length === 1 ? exactSku[0]
+      : exactName.length === 1 ? exactName[0]
+        : committedTerm === term && results.items.length === 1 && !results.hasMore ? results.items[0] : null;
+    if (!candidate) return;
+    const timeout = window.setTimeout(() => choose(candidate), 0);
+    return () => window.clearTimeout(timeout);
+  }, [busy, choose, committedTerm, disabled, error, results, selected, term]);
 
   function clear() {
     if (disabled) return;
     setSelected(null);
     setSearch('');
+    setCommittedTerm(null);
     setOpen(true);
     setActiveIndex(-1);
     onChange('');
@@ -196,6 +234,7 @@ export function CatalogProductPicker({
       if (expanded && !busy && activeIndex >= 0 && results.items[activeIndex]) {
         choose(results.items[activeIndex]);
       } else if (!selected) {
+        setCommittedTerm(search.trim());
         setTerm(search.trim());
         setRevision((value) => value + 1);
         setOpen(true);
@@ -236,6 +275,7 @@ export function CatalogProductPicker({
           value={search}
           onChange={(event) => {
             setSearch(event.target.value);
+            setCommittedTerm(null);
             setOpen(true);
             setActiveIndex(-1);
             if (selected) { setSelected(null); onChange(''); onSelect?.(null); }
