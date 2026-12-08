@@ -22,7 +22,7 @@ it('encodes the scan path and forwards an abort signal', async () => {
 });
 
 it('patches a serialized hardware item with edited fields', async () => {
-  const payload = { serialNumber: 'SN-NEW', color: 'Negro', companyId: 'company-2', salePrice: 1200 };
+  const payload = { serialNumber: 'SN-NEW', color: 'Negro', companyId: 'company-2', purchasePrice: 1200 };
   vi.mocked(apiClient.patch).mockResolvedValue({ data: { id: 'unit-1', ...payload } });
   await expect(updateHardwareItem('unit/1', payload)).resolves.toMatchObject({ id: 'unit-1', ...payload });
   expect(apiClient.patch).toHaveBeenCalledWith('/hardware-items/unit%2F1', payload);

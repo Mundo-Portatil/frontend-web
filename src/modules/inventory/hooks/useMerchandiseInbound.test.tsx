@@ -22,7 +22,7 @@ const warehouse = { id: 'central', name: 'Depósito principal', type: 'ALMACEN_C
 const category = { id: 'category', name: 'Equipos', description: null, active: true, createdAt: '' };
 const company = { id: 'company', name: 'Mundo Portátil S.A.C.', ruc: '20601234567', address: 'Tacna', active: true, createdAt: '', updatedAt: '' };
 const entries = (serials: string[]) => serials.map((serialNumber) => ({ serialNumber, color: '', companyId: company.id }));
-const input: CreateCatalogInput = { sku: 'LAP-X', brand: 'Marca', model: 'X', categoryId: category.id, basePrice: 1000, isSerialized: true };
+const input: CreateCatalogInput = { brand: 'Marca', model: 'X', categoryId: category.id, isSerialized: true };
 const product = { ...input, id: productId, isSerialized: true, active: true, isSecondHand: false, minStockThreshold: 2 } as CatalogItem;
 const receipt: UnifiedInboundResult = {
   batchId: 'batch', locationId: warehouse.id, locationName: warehouse.name, totalItems: 1, totalUnits: 5,

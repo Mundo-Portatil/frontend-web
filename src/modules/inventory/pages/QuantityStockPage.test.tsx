@@ -21,7 +21,7 @@ vi.mock('../../foundation/locations/services/locationService', () => ({ listLoca
 const placeId = '123e4567-e89b-42d3-a456-426614174000';
 const productId = '223e4567-e89b-42d3-a456-426614174000';
 const categoryId = '323e4567-e89b-42d3-a456-426614174000';
-const stock = { id: 'stock', catalogId: productId, catalogBrand: 'Mouse', catalogModel: 'Logitech', catalogSku: 'M170', locationId: placeId, locationName: 'Almacén central', quantity: 2, costPrice: 10, salePrice: 20, minStockThreshold: 5, isLowStock: true, updatedAt: '2026-11-14T21:40:00Z' };
+const stock = { id: 'stock', catalogId: productId, catalogBrand: 'Mouse', catalogModel: 'Logitech', catalogSku: 'M170', locationId: placeId, locationName: 'Almacén central', quantity: 2, purchasePrice: 10, minStockThreshold: 5, isLowStock: true, updatedAt: '2026-11-14T21:40:00Z' };
 const session = { id: 'self', name: 'Ana', email: 'a@mp.pe', role: 'ADMIN' as const, active: true };
 beforeEach(() => {
   vi.resetAllMocks(); useAuthStore.setState({ status: 'authenticated', user: session });
@@ -99,8 +99,7 @@ it('shows both serialized products and quantity products grouped by location and
     locationId: placeId,
     locationName: 'Almacén central',
     status: 'EN_STOCK' as const,
-    costPrice: 800,
-    salePrice: 1200,
+    purchasePrice: 800,
     createdAt: '2026-11-20T10:00:00Z',
     updatedAt: '2026-11-20T10:00:00Z',
   };
@@ -152,8 +151,7 @@ it('correctly resolves real brand, model, SKU and price for serialized products 
     catalogId: 'cat-laptop-loq',
     locationId: placeId,
     status: 'EN_STOCK' as const,
-    costPrice: 900,
-    salePrice: 1500,
+    purchasePrice: 900,
     createdAt: '2026-11-21T10:00:00Z',
     updatedAt: '2026-11-21T10:00:00Z',
   };
@@ -230,14 +228,14 @@ it('resolves control type directly from GET /quantity-stock isSerialized without
   expect(getCatalogDetail).not.toHaveBeenCalled();
 });
 
-it('lets inventory managers edit billing company and prices of quantity rows and hides Edit from sellers', async () => {
-  const quantityRow = { ...stock, id: 'row-qty', catalogId: 'cat-qty', catalogBrand: 'Logitech', catalogModel: 'M170', catalogSku: 'MOU-1', isSerialized: false, companyId: 'company-1', companyName: 'Mundo Portátil S.A.C.', quantity: 15, costPrice: 10, salePrice: 20 };
+it('lets inventory managers edit billing company and purchase price of quantity rows and hides Edit from sellers', async () => {
+  const quantityRow = { ...stock, id: 'row-qty', catalogId: 'cat-qty', catalogBrand: 'Logitech', catalogModel: 'M170', catalogSku: 'MOU-1', isSerialized: false, companyId: 'company-1', companyName: 'Mundo Portátil S.A.C.', quantity: 15, purchasePrice: 10 };
   vi.mocked(service.listQuantityStock).mockResolvedValue({ items: [quantityRow], total: 1, page: 1, limit: 50 });
   vi.mocked(listCompanies).mockResolvedValue([
     { id: 'company-1', name: 'Mundo Portátil S.A.C.', ruc: '20601234567', address: 'Tacna', active: true, createdAt: '', updatedAt: '' },
     { id: 'company-2', name: 'Importadora Tacna', ruc: '20607654321', address: 'Tacna', active: true, createdAt: '', updatedAt: '' },
   ]);
-  vi.mocked(service.updateQuantityStock).mockResolvedValue({ ...quantityRow, companyId: 'company-2', companyName: 'Importadora Tacna', salePrice: 25 });
+  vi.mocked(service.updateQuantityStock).mockResolvedValue({ ...quantityRow, companyId: 'company-2', companyName: 'Importadora Tacna', purchasePrice: 25 });
   const user = userEvent.setup();
   const { unmount } = render(<MemoryRouter><QuantityStockPage /></MemoryRouter>);
 
@@ -245,12 +243,12 @@ it('lets inventory managers edit billing company and prices of quantity rows and
   await screen.findByRole('option', { name: /Importadora Tacna/ });
   await user.selectOptions(screen.getByLabelText('Empresa de facturación *'), 'company-2');
   expect(screen.getByText(/se fusionarán automáticamente/)).toBeInTheDocument();
-  await user.clear(screen.getByLabelText('Precio de venta (opcional)'));
-  await user.type(screen.getByLabelText('Precio de venta (opcional)'), '25');
+  await user.clear(screen.getByLabelText('Precio de compra (opcional)'));
+  await user.type(screen.getByLabelText('Precio de compra (opcional)'), '25');
   await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
 
   expect(await screen.findByText('Existencias por cantidad actualizadas correctamente.')).toBeInTheDocument();
-  expect(service.updateQuantityStock).toHaveBeenCalledWith('row-qty', { companyId: 'company-2', salePrice: 25 });
+  expect(service.updateQuantityStock).toHaveBeenCalledWith('row-qty', { companyId: 'company-2', purchasePrice: 25 });
   expect(service.listQuantityStock).toHaveBeenCalledTimes(2);
   unmount();
 

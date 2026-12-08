@@ -25,12 +25,12 @@ beforeEach(() => {
   vi.mocked(listActiveLocations).mockResolvedValue([{ id: 'puesto', name: 'Puesto 1', type: 'PUESTO', active: true, createdAt: '' }]);
   vi.mocked(listCompanies).mockResolvedValue([company]);
   vi.mocked(listCatalog).mockResolvedValue({ items: [{ id: 'p', name: 'Mouse', sku: 'M', isSerialized: false, active: true } as CatalogItem], total: 1, page: 1, limit: 50 });
-  vi.mocked(listQuantityStock).mockResolvedValue({ items: [{ id: 's', catalogId: 'p', locationId: 'puesto', companyId: company.id, companyName: company.name, quantity: 4, costPrice: null, salePrice: null, updatedAt: '' }], total: 1, page: 1, limit: 50 });
+  vi.mocked(listQuantityStock).mockResolvedValue({ items: [{ id: 's', catalogId: 'p', locationId: 'puesto', companyId: company.id, companyName: company.name, quantity: 4, purchasePrice: null, updatedAt: '' }], total: 1, page: 1, limit: 50 });
   vi.mocked(listHardwareUnits).mockResolvedValue({ items: [], total: 0, page: 1, limit: 50 });
 });
 
 it('preserves absolute adjustments outside the read-only query, shows current stock and sends companyId', async () => {
-  vi.mocked(adjustQuantityStock).mockResolvedValue({ id: 's', catalogId: 'p', locationId: 'puesto', companyId: company.id, quantity: 0, costPrice: null, salePrice: null, updatedAt: '' });
+  vi.mocked(adjustQuantityStock).mockResolvedValue({ id: 's', catalogId: 'p', locationId: 'puesto', companyId: company.id, quantity: 0, purchasePrice: null, updatedAt: '' });
   const user = userEvent.setup();
   render(<QuantityAdjustmentPage />);
   await selectCatalogProduct(user, 'Producto', 'Mouse · M');

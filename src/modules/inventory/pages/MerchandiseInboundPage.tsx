@@ -156,7 +156,7 @@ function MerchandiseInboundForm() {
                   <div ref={newModelContainer} hidden={!editingNew}>
                     <CatalogForm key={formKey} categories={intake.categories} onSaved={() => undefined} onTrackingChange={() => { intake.setModel(null); intake.setSerialEntries([]); setSerialError(null); }} onPrepare={(input) => { intake.setModel({ kind: 'new', input }); setEditingNew(false); }} />
                   </div>
-                  {!editingNew && modelData && <div className="flex flex-wrap items-center justify-between gap-3"><p className="break-words text-sm font-medium text-slate-900">{getCatalogDisplayName(modelData)}{modelData.sku ? ` · ${modelData.sku}` : ''}</p><button type="button" className={SECONDARY_BUTTON_CLASS} onClick={() => { returningToModelEdit.current = true; setEditingNew(true); }}>Cambiar datos del modelo</button></div>}
+                  {!editingNew && modelData && <div className="flex flex-wrap items-center justify-between gap-3"><p className="break-words text-sm font-medium text-slate-900">{getCatalogDisplayName(modelData)}</p><button type="button" className={SECONDARY_BUTTON_CLASS} onClick={() => { returningToModelEdit.current = true; setEditingNew(true); }}>Cambiar datos del modelo</button></div>}
                 </>
               )}
             </fieldset>
@@ -220,11 +220,10 @@ function MerchandiseInboundForm() {
             <section aria-labelledby="merchandise-review" aria-busy={intake.busy} className="space-y-4 rounded-xl border border-brand-200 bg-white p-4">
               <h3 ref={reviewHeading} id="merchandise-review" tabIndex={-1} className="rounded text-lg font-semibold text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">Confirmar ingreso</h3>
               <dl className="grid min-w-0 gap-3 text-sm sm:grid-cols-2">
-                <div><dt className="text-slate-500">Modelo</dt><dd className="break-words font-medium">{getCatalogDisplayName(intakeModelData(intake.review.model))}{intakeModelData(intake.review.model).sku ? ` · ${intakeModelData(intake.review.model).sku}` : ''}</dd></div>
+                <div><dt className="text-slate-500">Modelo</dt><dd className="break-words font-medium">{getCatalogDisplayName(intakeModelData(intake.review.model))}</dd></div>
                 <div><dt className="text-slate-500">Marca y modelo</dt><dd className="break-words font-medium">{intakeModelData(intake.review.model).brand} · {intakeModelData(intake.review.model).model}</dd></div>
                 <div><dt className="text-slate-500">Categoría</dt><dd className="font-medium">{intake.categories.find((category) => category.id === intakeModelData(intake.review!.model).categoryId)?.name ?? 'Categoría del modelo'}</dd></div>
                 <div><dt className="text-slate-500">Condición</dt><dd className="font-medium">{intakeModelData(intake.review.model).isSecondHand ? 'Segunda mano' : 'Nuevo'}</dd></div>
-                <div><dt className="text-slate-500">Precio base</dt><dd className="font-medium">{intakeModelData(intake.review.model).basePrice}</dd></div>
                 <div><dt className="text-slate-500">Destino</dt><dd className="font-medium">{intake.review.warehouse.name} · Almacén Central</dd></div>
                 <div><dt className="text-slate-500">Cantidad que ingresa</dt><dd className="font-medium">{intake.review.quantity}</dd></div>
                 <div><dt className="text-slate-500">Control</dt><dd className="font-medium">{intakeModelData(intake.review.model).isSerialized === false ? 'Por cantidad' : 'Una serie por unidad'}</dd></div>

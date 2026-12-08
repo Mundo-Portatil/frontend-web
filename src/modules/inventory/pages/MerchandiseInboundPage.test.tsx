@@ -22,7 +22,7 @@ vi.mock('../services/hardwareItemService', () => ({ validateSerials: vi.fn() }))
 vi.mock('../services/inventoryInboundService', () => ({ receiveInventory: vi.fn() }));
 const id = '123e4567-e89b-42d3-a456-426614174000';
 const company = { id: 'company', name: 'Mundo Portátil S.A.C.', ruc: '20601234567', address: 'Tacna', active: true, createdAt: '', updatedAt: '' };
-const product = { id, name: 'Mouse', sku: 'M170', brand: 'Logitech', model: 'M170', categoryId: 'category', basePrice: 10, isSerialized: false, active: true, isSecondHand: false } as CatalogItem;
+const product = { id, name: 'Mouse', sku: 'M170', brand: 'Logitech', model: 'M170', categoryId: 'category', minStockThreshold: 2, processor: null, ramCapacity: null, storageCapacity: null, gpu: null, screenSize: null, isSerialized: false, active: true, isSecondHand: false, createdAt: '' } as CatalogItem;
 beforeEach(() => {
   vi.resetAllMocks();
   useAuthStore.setState({ status: 'authenticated', user: { id: 'admin', name: 'Ana', email: 'ana@mp.pe', role: 'ADMIN', active: true } });
@@ -51,6 +51,7 @@ it('selects an existing model, reviews quantity and saves to the resolved centra
   mount();
   await screen.findByText(/Destino: Principal/);
   await selectCatalogProduct(user, 'Buscar modelo', 'Mouse · M170');
+  expect(screen.queryByLabelText(/Precio de compra por unidad/)).not.toBeInTheDocument();
   await user.selectOptions(screen.getByLabelText('Empresa de facturación *'), company.id);
   await user.clear(screen.getByLabelText('Unidades *'));
   await user.type(screen.getByLabelText('Unidades *'), '30');
@@ -99,7 +100,7 @@ it('prepares a new model without writing until the complete serialized intake is
   await user.type(screen.getByLabelText('Cantidad que ingresa'), '2');
   expect(screen.queryByLabelText(/Código de producto/)).not.toBeInTheDocument();
   expect(screen.queryByRole('group', { name: 'Unidad 1' })).not.toBeInTheDocument();
-  for (const [label, value] of [['Marca *', 'Marca'], ['Modelo *', 'X1'], ['Precio base (PEN) *', '1000']]) await user.type(screen.getByLabelText(label), value);
+  for (const [label, value] of [['Marca *', 'Marca'], ['Modelo *', 'X1']]) await user.type(screen.getByLabelText(label), value);
   await user.selectOptions(screen.getByLabelText('Categoría *'), 'category');
   expect(screen.queryByLabelText('Segunda mano')).not.toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Continuar con el ingreso' }));
@@ -182,7 +183,7 @@ it('does not show a redundant creation warning while a new model is being receiv
   const quantity = screen.getByLabelText('Cantidad que ingresa');
   await user.clear(quantity);
   await user.type(quantity, '2');
-  for (const [label, value] of [['Marca *', 'Lenovo'], ['Modelo *', 'LOQ 15arp10'], ['Precio base (PEN) *', '2500']]) await user.type(screen.getByLabelText(label), value);
+  for (const [label, value] of [['Marca *', 'Lenovo'], ['Modelo *', 'LOQ 15arp10']]) await user.type(screen.getByLabelText(label), value);
   await user.selectOptions(screen.getByLabelText('Categoría *'), 'category');
   await user.selectOptions(screen.getByLabelText('Cómo registrar las unidades'), 'false');
   await user.click(screen.getByRole('button', { name: 'Continuar con el ingreso' }));
@@ -240,7 +241,7 @@ it('registers a new quantity model without product code input and assigns quanti
   mount();
   await screen.findByText(/Destino: Principal/);
   await user.click(screen.getByLabelText('Modelo nuevo'));
-  for (const [label, value] of [['Marca *', 'Logitech'], ['Modelo *', 'M170'], ['Precio base (PEN) *', '10']]) await user.type(screen.getByLabelText(label), value);
+  for (const [label, value] of [['Marca *', 'Logitech'], ['Modelo *', 'M170']]) await user.type(screen.getByLabelText(label), value);
   await user.selectOptions(screen.getByLabelText('Categoría *'), 'category');
   await user.selectOptions(screen.getByLabelText('Cómo registrar las unidades'), 'false');
   expect(screen.queryByLabelText(/Código de producto/)).not.toBeInTheDocument();
@@ -262,7 +263,7 @@ it('receives a new used component through the serial flow without per-unit prici
   const user = userEvent.setup(); mount();
   await screen.findByText(/Destino: Principal/);
   await user.click(screen.getByLabelText('Modelo nuevo'));
-  for (const [label, value] of [['Marca *', 'Kingston'], ['Modelo *', 'DDR4 8 GB'], ['Precio base (PEN) *', '30']]) await user.type(screen.getByLabelText(label), value);
+  for (const [label, value] of [['Marca *', 'Kingston'], ['Modelo *', 'DDR4 8 GB']]) await user.type(screen.getByLabelText(label), value);
   await user.selectOptions(screen.getByLabelText('Categoría *'), 'category');
   await user.selectOptions(screen.getByLabelText('Condición'), 'used');
   expect(screen.queryByLabelText('Mínimo recomendado')).not.toBeInTheDocument();
@@ -278,7 +279,7 @@ it('receives a new used component through the serial flow without per-unit prici
   expect(await screen.findByText('Segunda mano', { selector: 'dd' })).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Confirmar ingreso' }));
   await screen.findByText('Ingreso registrado correctamente.');
-  expect(createCatalogItem).toHaveBeenCalledWith(expect.objectContaining({ isSecondHand: true, minStockThreshold: 0, isSerialized: true, basePrice: 30 }));
+  expect(createCatalogItem).toHaveBeenCalledWith(expect.objectContaining({ isSecondHand: true, minStockThreshold: 0, isSerialized: true }));
   expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: id, quantity: 1, hasSerialNumbers: true, serialEntries: [{ serialNumber: 'RAM-8GB-001', companyId: company.id }] }] });
 });
 
@@ -286,7 +287,7 @@ it('clears incompatible serials and used condition when a new model changes to q
   const user = userEvent.setup(); mount();
   await screen.findByText(/Destino: Principal/);
   await user.click(screen.getByLabelText('Modelo nuevo'));
-  for (const [label, value] of [['Marca *', 'Kingston'], ['Modelo *', 'RAM'], ['Precio base (PEN) *', '30']]) await user.type(screen.getByLabelText(label), value);
+  for (const [label, value] of [['Marca *', 'Kingston'], ['Modelo *', 'RAM']]) await user.type(screen.getByLabelText(label), value);
   await user.selectOptions(screen.getByLabelText('Categoría *'), 'category');
   await user.selectOptions(screen.getByLabelText('Condición'), 'used');
   await user.click(screen.getByRole('button', { name: 'Continuar con el ingreso' }));

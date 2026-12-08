@@ -17,8 +17,7 @@ interface QuantityStockEditorProps {
 
 export function QuantityStockEditor({ stock, companies, onSaved, onCancel }: QuantityStockEditorProps) {
   const [companyId, setCompanyId] = useState(stock.companyId ?? '');
-  const [costPrice, setCostPrice] = useState(stock.costPrice !== null && stock.costPrice !== undefined ? String(stock.costPrice) : '');
-  const [salePrice, setSalePrice] = useState(stock.salePrice !== null && stock.salePrice !== undefined ? String(stock.salePrice) : '');
+  const [purchasePrice, setPurchasePrice] = useState(stock.purchasePrice != null ? String(stock.purchasePrice) : '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const sendingRef = useRef(false);
@@ -35,21 +34,15 @@ export function QuantityStockEditor({ stock, companies, onSaved, onCancel }: Qua
       setError('Selecciona una empresa de facturación.');
       return;
     }
-    const parsedCost = costPrice.trim() ? Number(costPrice) : null;
-    if (parsedCost !== null && (!Number.isFinite(parsedCost) || parsedCost < 0)) {
-      setError('El costo unitario debe ser un número igual o mayor que cero.');
-      return;
-    }
-    const parsedSale = salePrice.trim() ? Number(salePrice) : null;
-    if (parsedSale !== null && (!Number.isFinite(parsedSale) || parsedSale < 0)) {
-      setError('El precio de venta debe ser un número igual o mayor que cero.');
+    const parsedPrice = purchasePrice.trim() ? Number(purchasePrice) : null;
+    if (parsedPrice !== null && (!Number.isFinite(parsedPrice) || parsedPrice < 0)) {
+      setError('El precio de compra debe ser un número igual o mayor que cero.');
       return;
     }
 
     const payload: UpdateQuantityStockInput = {};
     if (companyChanged) payload.companyId = companyId;
-    if (parsedCost !== (stock.costPrice ?? null)) payload.costPrice = parsedCost;
-    if (parsedSale !== (stock.salePrice ?? null)) payload.salePrice = parsedSale;
+    if (parsedPrice !== (stock.purchasePrice ?? null)) payload.purchasePrice = parsedPrice;
 
     if (!Object.keys(payload).length) {
       onCancel();
@@ -83,8 +76,8 @@ export function QuantityStockEditor({ stock, companies, onSaved, onCancel }: Qua
         <span className="text-xs font-medium text-slate-600">{stock.quantity} unidades en {stock.locationName ?? 'ubicación'}</span>
       </div>
       {error && <Notification kind="error">{error}</Notification>}
-      <fieldset disabled={busy} className="grid min-w-0 gap-3 sm:grid-cols-3">
-        <div className="min-w-0 sm:col-span-3 lg:col-span-1">
+      <fieldset disabled={busy} className="grid min-w-0 gap-3 sm:grid-cols-2">
+        <div className="min-w-0">
           <label htmlFor={`stock-edit-company-${stock.id}`} className={LABEL_CLASS}>Empresa de facturación *</label>
           <select
             id={`stock-edit-company-${stock.id}`}
@@ -105,28 +98,15 @@ export function QuantityStockEditor({ stock, companies, onSaved, onCancel }: Qua
           </select>
         </div>
         <div className="min-w-0">
-          <label htmlFor={`stock-edit-cost-${stock.id}`} className={LABEL_CLASS}>Costo unitario (opcional)</label>
+          <label htmlFor={`stock-edit-purchase-${stock.id}`} className={LABEL_CLASS}>Precio de compra (opcional)</label>
           <input
-            id={`stock-edit-cost-${stock.id}`}
+            id={`stock-edit-purchase-${stock.id}`}
             type="number"
             inputMode="decimal"
             min="0"
             step="any"
-            value={costPrice}
-            onChange={(event) => setCostPrice(event.target.value)}
-            className={TEXT_INPUT_CLASS}
-          />
-        </div>
-        <div className="min-w-0">
-          <label htmlFor={`stock-edit-sale-${stock.id}`} className={LABEL_CLASS}>Precio de venta (opcional)</label>
-          <input
-            id={`stock-edit-sale-${stock.id}`}
-            type="number"
-            inputMode="decimal"
-            min="0"
-            step="any"
-            value={salePrice}
-            onChange={(event) => setSalePrice(event.target.value)}
+            value={purchasePrice}
+            onChange={(event) => setPurchasePrice(event.target.value)}
             className={TEXT_INPUT_CLASS}
           />
         </div>

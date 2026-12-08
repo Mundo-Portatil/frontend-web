@@ -12,7 +12,7 @@ vi.mock('../services/catalogService', () => ({ listCatalog: vi.fn(), getCatalogD
 vi.mock('../services/categoryService', () => ({ listCategories: vi.fn() }));
 const account = { id: 'self', email: 'a@mp.pe', name: 'Ana', active: true, role: 'ADMIN' as const };
 const category = { id: '77e45678-e89b-42d3-a456-426614174000', name: 'Laptops', description: null, active: true, createdAt: '' };
-const item = { id: 'p', sku: 'NB', name: 'Acer Aspire', brand: 'Acer', model: 'A5', categoryId: category.id, categoryName: 'Laptops', processor: null, ramCapacity: null, storageCapacity: null, gpu: null, screenSize: null, isSerialized: true, minStockThreshold: 2, basePrice: 2350, isSecondHand: false, active: true, createdAt: '', totalStock: 0, centralStock: 0, puestosStock: 0 };
+const item = { id: 'p', sku: 'NB', name: 'Acer Aspire', brand: 'Acer', model: 'A5', categoryId: category.id, categoryName: 'Laptops', processor: null, ramCapacity: null, storageCapacity: null, gpu: null, screenSize: null, isSerialized: true, minStockThreshold: 2, isSecondHand: false, active: true, createdAt: '', totalStock: 0, centralStock: 0, puestosStock: 0 };
 beforeEach(() => { vi.resetAllMocks(); useLocationStore.getState().reset(); vi.mocked(service.getCatalogDetail).mockResolvedValue({ item, categoryName: 'Laptops', stockSummary: [], totalStockOverall: 0 }); useAuthStore.setState({ status: 'authenticated', user: account }); vi.mocked(listCategories).mockResolvedValue([category]); vi.mocked(service.listCatalog).mockResolvedValue({ items: [item], total: 80, page: 1, limit: 50 }); });
 it.each(['ADMIN', 'ENCARGADO_ALMACEN', 'VENDEDOR', 'TECNICO'] as const)('allows %s to read with creation and editing restricted to inventory managers', async (role) => {
   useAuthStore.setState({ user: { ...account, role } }); render(<MemoryRouter><CatalogPage /></MemoryRouter>);
@@ -56,19 +56,21 @@ it('shows listing errors with retry and empty results', async () => {
   expect(await screen.findByText('No hay productos disponibles.')).toBeInTheDocument();
 });
 
-it('rejects negative pricing and displays create conflicts without clearing entered data', async () => {
+it('validates the stock threshold and displays create conflicts without clearing entered data', async () => {
   vi.mocked(service.createCatalogItem).mockRejectedValue({ kind: 'unknown', status: 409, message: 'SKU duplicado.' });
   const user = userEvent.setup(); render(<CatalogForm categories={[category]} onSaved={vi.fn()} />);
-  for (const [label, value] of [['Código de producto (opcional)', 'NB'], ['Marca *', 'Acer'], ['Modelo *', 'A5'], ['Precio base (PEN) *', '-10']]) await user.type(screen.getByLabelText(label), value);
+  for (const [label, value] of [['Marca *', 'Acer'], ['Modelo *', 'A5']]) await user.type(screen.getByLabelText(label), value);
+  await user.clear(screen.getByLabelText('Mínimo recomendado'));
+  await user.type(screen.getByLabelText('Mínimo recomendado'), '-10');
   await user.selectOptions(screen.getByLabelText('Categoría *'), category.id);
   await user.click(screen.getByRole('button', { name: 'Crear producto' }));
-  expect(screen.getByRole('alert')).toHaveTextContent('mayores o iguales a cero');
+  expect(screen.getByRole('alert')).toHaveTextContent('mayor o igual a cero');
   expect(service.createCatalogItem).not.toHaveBeenCalled();
-  await user.clear(screen.getByLabelText('Precio base (PEN) *'));
-  await user.type(screen.getByLabelText('Precio base (PEN) *'), '10');
+  await user.clear(screen.getByLabelText('Mínimo recomendado'));
+  await user.type(screen.getByLabelText('Mínimo recomendado'), '10');
   await user.click(screen.getByRole('button', { name: 'Crear producto' }));
   expect(await screen.findByText('SKU duplicado.')).toBeInTheDocument();
-  expect(screen.getByLabelText(/Código de producto/)).toHaveValue('NB');
+  expect(screen.queryByLabelText(/Código de producto/)).not.toBeInTheDocument();
 });
 
 it('shows only detail and edit actions for each product row', async () => {
@@ -88,7 +90,6 @@ it('places available quantity immediately after the base price column', async ()
     'Producto',
     'Categoría',
     'Control de unidades',
-    'Precio base (PEN)',
     'Cantidad disponible',
     'Estado',
     'Acciones',
@@ -203,23 +204,21 @@ it('passes active locationId to GET /catalog and loads detail only on demand', a
   expect(service.getCatalogDetail).toHaveBeenCalledTimes(1);
 });
 
-it('edits a product including SKU and tracking when no physical stock exists, and locks tracking when stock > 0', async () => {
+it('edits model and tracking without exposing SKU when no physical stock exists, and locks tracking when stock > 0', async () => {
   vi.mocked(service.updateCatalogItem).mockResolvedValue({ ...item, sku: 'NB-2', name: 'Acer actualizado', isSerialized: false });
   const user = userEvent.setup();
   render(<MemoryRouter><CatalogPage /></MemoryRouter>);
   await user.click(await screen.findByRole('button', { name: 'Editar Acer Aspire' }));
-  expect(screen.getByLabelText(/Código de producto/)).not.toHaveAttribute('readonly');
+  expect(screen.queryByLabelText(/Código de producto/)).not.toBeInTheDocument();
   expect(screen.getByLabelText('Cómo registrar las unidades')).toBeEnabled();
   expect(screen.getByRole('checkbox', { name: 'Activo' })).toBeChecked();
-  await user.clear(screen.getByLabelText(/Código de producto/));
-  await user.type(screen.getByLabelText(/Código de producto/), 'NB-2');
   await user.clear(screen.getByLabelText('Modelo *'));
   await user.type(screen.getByLabelText('Modelo *'), 'Acer actualizado');
   await user.selectOptions(screen.getByLabelText('Cómo registrar las unidades'), 'false');
   vi.mocked(service.listCatalog).mockResolvedValue({ items: [{ ...item, sku: 'NB-2', name: 'Acer actualizado', totalStock: 5 }], total: 1, page: 1, limit: 50 });
   await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
   expect(await screen.findByText('Producto actualizado correctamente.')).toBeInTheDocument();
-  expect(service.updateCatalogItem).toHaveBeenCalledWith(item.id, { sku: 'NB-2', model: 'Acer actualizado', isSerialized: false });
+  expect(service.updateCatalogItem).toHaveBeenCalledWith(item.id, { model: 'Acer actualizado', isSerialized: false });
   expect(await screen.findByRole('cell', { name: /^Acer actualizado/ })).toBeInTheDocument();
 
   await user.click(screen.getByRole('button', { name: 'Editar Acer actualizado' }));

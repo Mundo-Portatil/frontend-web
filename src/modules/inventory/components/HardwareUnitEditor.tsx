@@ -27,8 +27,7 @@ export function HardwareUnitEditor({ unit, companies, onSaved, onCancel }: Hardw
   const [serialNumber, setSerialNumber] = useState(unit.serialNumber);
   const [color, setColor] = useState(unit.color ?? '');
   const [companyId, setCompanyId] = useState(unit.companyId ?? '');
-  const [costPrice, setCostPrice] = useState(unit.costPrice !== null && unit.costPrice !== undefined ? String(unit.costPrice) : '');
-  const [salePrice, setSalePrice] = useState(unit.salePrice !== null && unit.salePrice !== undefined ? String(unit.salePrice) : '');
+  const [purchasePrice, setPurchasePrice] = useState(unit.purchasePrice != null ? String(unit.purchasePrice) : '');
   const [status, setStatus] = useState<ItemStatus>(unit.status);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -54,14 +53,9 @@ export function HardwareUnitEditor({ unit, companies, onSaved, onCancel }: Hardw
       return;
     }
 
-    const parsedCost = costPrice.trim() ? Number(costPrice) : null;
-    if (parsedCost !== null && (!Number.isFinite(parsedCost) || parsedCost < 0)) {
-      setError('El costo unitario debe ser un número igual o mayor que cero.');
-      return;
-    }
-    const parsedSale = salePrice.trim() ? Number(salePrice) : null;
-    if (parsedSale !== null && (!Number.isFinite(parsedSale) || parsedSale < 0)) {
-      setError('El precio de venta debe ser un número igual o mayor que cero.');
+    const parsedPrice = purchasePrice.trim() ? Number(purchasePrice) : null;
+    if (parsedPrice !== null && (!Number.isFinite(parsedPrice) || parsedPrice < 0)) {
+      setError('El precio de compra debe ser un número igual o mayor que cero.');
       return;
     }
 
@@ -72,8 +66,7 @@ export function HardwareUnitEditor({ unit, companies, onSaved, onCancel }: Hardw
     if (normalizedSerial !== unit.serialNumber) payload.serialNumber = normalizedSerial;
     if (normalizedColor !== originalColor) payload.color = normalizedColor || null;
     if (companyId !== (unit.companyId ?? '')) payload.companyId = companyId;
-    if (parsedCost !== (unit.costPrice ?? null)) payload.costPrice = parsedCost;
-    if (parsedSale !== (unit.salePrice ?? null)) payload.salePrice = parsedSale;
+    if (parsedPrice !== (unit.purchasePrice ?? null)) payload.purchasePrice = parsedPrice;
     if (status !== unit.status) payload.status = status;
 
     if (!Object.keys(payload).length) {
@@ -155,28 +148,15 @@ export function HardwareUnitEditor({ unit, companies, onSaved, onCancel }: Hardw
           </select>
         </div>
         <div className="min-w-0">
-          <label htmlFor={`unit-edit-cost-${unit.id}`} className={LABEL_CLASS}>Costo unitario (opcional)</label>
+          <label htmlFor={`unit-edit-purchase-${unit.id}`} className={LABEL_CLASS}>Precio de compra (opcional)</label>
           <input
-            id={`unit-edit-cost-${unit.id}`}
+            id={`unit-edit-purchase-${unit.id}`}
             type="number"
             inputMode="decimal"
             min="0"
             step="any"
-            value={costPrice}
-            onChange={(event) => setCostPrice(event.target.value)}
-            className={TEXT_INPUT_CLASS}
-          />
-        </div>
-        <div className="min-w-0">
-          <label htmlFor={`unit-edit-sale-${unit.id}`} className={LABEL_CLASS}>Precio de venta (opcional)</label>
-          <input
-            id={`unit-edit-sale-${unit.id}`}
-            type="number"
-            inputMode="decimal"
-            min="0"
-            step="any"
-            value={salePrice}
-            onChange={(event) => setSalePrice(event.target.value)}
+            value={purchasePrice}
+            onChange={(event) => setPurchasePrice(event.target.value)}
             className={TEXT_INPUT_CLASS}
           />
         </div>

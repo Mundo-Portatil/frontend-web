@@ -14,7 +14,6 @@ export interface CatalogItem {
   screenSize: string | null;
   isSerialized: boolean;
   minStockThreshold: number;
-  basePrice: number;
   isSecondHand: boolean;
   active: boolean;
   createdAt: string;
@@ -23,7 +22,7 @@ export interface CatalogItem {
   puestosStock?: number;
 }
 export interface CreateCatalogInput {
-  sku?: string; brand: string; model: string; categoryId: string; basePrice: number;
+  brand: string; model: string; categoryId: string;
   processor?: string; ramCapacity?: string; storageCapacity?: string; gpu?: string; screenSize?: string;
   isSerialized?: boolean; minStockThreshold?: number; isSecondHand?: boolean; active?: boolean;
 }

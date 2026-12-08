@@ -71,7 +71,6 @@ export function CatalogDetailPanel({ id, onClose, initialDetail }: { id: string;
                 Categoría: detail.categoryName,
                 Marca: detail.item.brand,
                 Modelo: detail.item.model,
-                'Precio base (PEN)': detail.item.basePrice,
                 'Mínimo recomendado': detail.item.isSecondHand ? 'No aplica' : detail.item.minStockThreshold,
                 'Control de unidades': detail.item.isSerialized ? 'Por serie o código' : 'Por cantidad',
                 Condición: detail.item.isSecondHand ? 'Segunda mano' : 'Nuevo',

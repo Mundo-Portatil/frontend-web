@@ -9,7 +9,7 @@ vi.mock('../services/catalogService', () => ({ getCatalogDetail: vi.fn() }));
 const item: CatalogItem = {
   id: 'product', name: 'Memoria 16GB', sku: 'RAM-16', brand: 'Kingston', model: 'K16', categoryId: 'category',
   processor: null, ramCapacity: '16 GB', storageCapacity: null, gpu: null, screenSize: null,
-  isSerialized: true, minStockThreshold: 0, basePrice: 0, isSecondHand: false, active: true, createdAt: '',
+  isSerialized: true, minStockThreshold: 0, isSecondHand: false, active: true, createdAt: '',
 };
 const detail: CatalogDetail = {
   item, categoryName: 'Memorias', totalStockOverall: 3,
@@ -26,7 +26,7 @@ it('shows only populated RAM characteristics and preserves zero general values',
   await screen.findByText('Memoria 16GB');
   expect(screen.getByText('Código de producto: RAM-16')).toBeInTheDocument();
   const general = screen.getByRole('region', { name: 'Información general' });
-  expect(within(general).getAllByText('0')).toHaveLength(2);
+  expect(within(general).getAllByText('0')).toHaveLength(1);
   await user.click(screen.getByText('Características técnicas'));
   expect(screen.getByText('Memoria RAM')).toBeInTheDocument();
   expect(screen.getByText('16 GB')).toBeInTheDocument();

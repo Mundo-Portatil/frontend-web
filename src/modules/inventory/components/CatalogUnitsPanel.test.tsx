@@ -13,7 +13,7 @@ vi.mock('../../foundation/companies/services/companyService', () => ({ listCompa
 vi.mock('../services/hardwareItemService', () => ({ updateHardwareItem: vi.fn() }));
 vi.mock('../services/hardwareReadService', () => ({ getHardwareLifecycle: vi.fn(), listHardwareUnits: vi.fn() }));
 const places = [{ locationId: 'central', locationName: 'Almacén Central', locationType: 'ALMACEN_CENTRAL', serializedCount: 1, quantityCount: 0, totalAvailable: 1 }];
-const item: HardwareItem = { id: 'unit', catalogId: 'product', locationId: 'central', serialNumber: 'SN-123', color: 'Plata', companyId: 'company-id', companyName: 'Mundo Portátil S.A.C.', companyRuc: '20601234567', status: 'EN_STOCK', costPrice: null, salePrice: null, createdAt: '', updatedAt: '' };
+const item: HardwareItem = { id: 'unit', catalogId: 'product', locationId: 'central', serialNumber: 'SN-123', color: 'Plata', companyId: 'company-id', companyName: 'Mundo Portátil S.A.C.', companyRuc: '20601234567', status: 'EN_STOCK', purchasePrice: null, createdAt: '', updatedAt: '' };
 beforeEach(() => {
   vi.resetAllMocks();
   useAuthStore.setState({ status: 'authenticated', user: { id: 'admin', name: 'Ana', email: 'a@mp.pe', role: 'ADMIN', active: true } });
@@ -107,7 +107,7 @@ it('links a transfer event to its real guide without changing inventory', async 
 });
 
 it('lets inventory managers edit serial, color, company and price, and hides the action from sellers', async () => {
-  vi.mocked(updateHardwareItem).mockResolvedValue({ ...item, serialNumber: 'SN-123-FIX', color: 'Gris espacial', companyId: 'company-2', salePrice: 1850 });
+  vi.mocked(updateHardwareItem).mockResolvedValue({ ...item, serialNumber: 'SN-123-FIX', color: 'Gris espacial', companyId: 'company-2', purchasePrice: 1850 });
   const user = userEvent.setup();
   const { unmount } = render(<MemoryRouter><CatalogUnitsPanel catalogId="product" locations={places} /></MemoryRouter>);
   await user.click(screen.getByText('Ver unidades'));
@@ -118,14 +118,14 @@ it('lets inventory managers edit serial, color, company and price, and hides the
   await user.clear(screen.getByLabelText('Color (opcional)'));
   await user.type(screen.getByLabelText('Color (opcional)'), '  gris espacial ');
   await user.selectOptions(screen.getByLabelText('Empresa de facturación *'), 'company-2');
-  await user.type(screen.getByLabelText('Precio de venta (opcional)'), '1850');
+  await user.type(screen.getByLabelText('Precio de compra (opcional)'), '1850');
   await user.click(screen.getByRole('button', { name: 'Guardar cambios de unidad' }));
   expect(await screen.findByText('Unidad SN-123-FIX actualizada correctamente.')).toBeInTheDocument();
   expect(updateHardwareItem).toHaveBeenCalledWith('unit', {
     serialNumber: 'SN-123-FIX',
     color: 'Gris espacial',
     companyId: 'company-2',
-    salePrice: 1850,
+    purchasePrice: 1850,
   });
   unmount();
 

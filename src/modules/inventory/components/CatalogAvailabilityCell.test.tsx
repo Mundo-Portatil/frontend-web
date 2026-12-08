@@ -17,7 +17,6 @@ const baseItem = {
   screenSize: null,
   isSerialized: true,
   minStockThreshold: 2,
-  basePrice: 2000,
   isSecondHand: false,
   active: true,
   createdAt: '',

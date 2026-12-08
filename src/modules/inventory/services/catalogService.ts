@@ -2,8 +2,8 @@ import { apiClient } from '../../../services/api/axiosInstance';
 import { getCatalogDisplayName } from '../catalogModels';
 import type { CatalogDetail, CatalogDetailResponse, CatalogItem, CatalogItemResponse, CatalogPageResult, CatalogPageResponse, CatalogQuery, CreateCatalogInput, UpdateCatalogInput } from '../catalogModels';
 
-const CREATE_FIELDS = ['sku', 'brand', 'model', 'categoryId', 'basePrice', 'processor', 'ramCapacity', 'storageCapacity', 'gpu', 'screenSize', 'isSerialized', 'minStockThreshold', 'isSecondHand', 'active'] as const satisfies readonly (keyof CreateCatalogInput)[];
-const UPDATE_FIELDS = ['sku', 'brand', 'model', 'categoryId', 'basePrice', 'processor', 'ramCapacity', 'storageCapacity', 'gpu', 'screenSize', 'isSerialized', 'minStockThreshold', 'isSecondHand', 'active'] as const satisfies readonly (keyof UpdateCatalogInput)[];
+const CREATE_FIELDS = ['brand', 'model', 'categoryId', 'processor', 'ramCapacity', 'storageCapacity', 'gpu', 'screenSize', 'isSerialized', 'minStockThreshold', 'isSecondHand', 'active'] as const satisfies readonly (keyof CreateCatalogInput)[];
+const UPDATE_FIELDS = ['brand', 'model', 'categoryId', 'processor', 'ramCapacity', 'storageCapacity', 'gpu', 'screenSize', 'isSerialized', 'minStockThreshold', 'isSecondHand', 'active'] as const satisfies readonly (keyof UpdateCatalogInput)[];
 
 /** Keep presentation-only or stale caller fields out of strict API DTOs. */
 function supportedFields<T extends object, K extends keyof T>(input: T, keys: readonly K[]): Pick<T, K> {

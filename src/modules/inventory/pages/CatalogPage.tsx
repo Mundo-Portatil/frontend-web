@@ -28,7 +28,6 @@ const COLUMNS = [
   'Producto',
   'Categoría',
   'Control de unidades',
-  'Precio base (PEN)',
   'Cantidad disponible',
   'Estado',
   'Acciones',
@@ -261,7 +260,6 @@ export function CatalogPage({ mode = 'manage', searchUnits = false }: CatalogPag
                         <td className="px-3 py-2 text-slate-700">
                           {item.isSerialized ? 'Por serie' : 'Por cantidad'}
                         </td>
-                        <td className="px-3 py-2 text-slate-700">{item.basePrice}</td>
                         <td className="px-3 py-2">
                           <CatalogAvailabilityCell
                             itemName={item.name}

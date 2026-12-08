@@ -18,8 +18,7 @@ const TECHNICAL_FIELDS = [
 function initialFields(item?: CatalogItem): Record<string, string> {
   if (!item) return {};
   const fields: Record<string, string> = {
-    sku: item.sku, categoryId: item.categoryId,
-    basePrice: String(item.basePrice), minStockThreshold: String(item.minStockThreshold),
+    categoryId: item.categoryId, minStockThreshold: String(item.minStockThreshold),
   };
   for (const [key] of [...GENERAL_FIELDS, ...TECHNICAL_FIELDS]) fields[key] = item[key] ?? '';
   return fields;
@@ -53,8 +52,6 @@ export function CatalogForm({ categories, initialItem, hasPhysicalStock = false,
   // Categories have no reliable product-kind discriminator; optional details stay available to every model.
   const showTechnicalFields = true;
   const effectiveSecondHand = editing ? secondHand : serialized && secondHand;
-  // Backend auto-generates SKU (`MP-CAT-XXXXXX`) during intake regardless of tracking mode.
-  const showCatalogCode = editing || !onPrepare;
   const trackingLocked = editing && hasPhysicalStock;
 
   function changeTracking(next: boolean) {
@@ -62,7 +59,6 @@ export function CatalogForm({ categories, initialItem, hasPhysicalStock = false,
     setSerialized(next);
     if (!editing) setSecondHand(false);
     setError(null);
-    if (onPrepare) setFields((current) => ({ ...current, sku: '' }));
     onTrackingChange?.(next);
   }
 
@@ -79,21 +75,19 @@ export function CatalogForm({ categories, initialItem, hasPhysicalStock = false,
     event.preventDefault();
     if (sending.current || !['ADMIN', 'ENCARGADO_ALMACEN'].includes(useAuthStore.getState().user?.role ?? '')) return;
     setError(null);
-    const required = ['brand', 'model', 'categoryId', 'basePrice'];
+    const required = ['brand', 'model', 'categoryId'];
     const missing = required.find((key) => !(fields[key] ?? '').trim());
-    if (missing) return reject('Completa marca, modelo, categoría y precio base.', missing === 'basePrice' ? 'price' : missing);
+    if (missing) return reject('Completa marca, modelo y categoría.', missing);
     if (!unchangedCategory && !categories.some((category) => category.id === fields.categoryId && category.active)) {
       return reject('Selecciona una categoría activa.', 'categoryId');
     }
-    const price = Number(fields.basePrice);
     // The API requires an integer; zero is the neutral creation value for used models.
     const threshold = effectiveSecondHand && !editing ? 0 : Number(fields.minStockThreshold ?? '2');
-    if (!Number.isFinite(price) || price < 0) return reject('El precio y el umbral deben ser números mayores o iguales a cero.', 'price');
-    if (!Number.isFinite(threshold) || threshold < 0) return reject('El precio y el umbral deben ser números mayores o iguales a cero.', 'threshold');
+    if (!Number.isFinite(threshold) || threshold < 0) return reject('El umbral debe ser un número mayor o igual a cero.', 'threshold');
 
     const payload: CreateCatalogInput = {
-      ...(showCatalogCode && fields.sku?.trim() ? { sku: fields.sku.trim() } : {}), brand: fields.brand.trim(), model: fields.model.trim(),
-      categoryId: fields.categoryId, basePrice: price, minStockThreshold: threshold,
+      brand: fields.brand.trim(), model: fields.model.trim(),
+      categoryId: fields.categoryId, minStockThreshold: threshold,
       isSerialized: serialized, isSecondHand: effectiveSecondHand, active: true,
     };
     if (showTechnicalFields) {
@@ -107,9 +101,6 @@ export function CatalogForm({ categories, initialItem, hasPhysicalStock = false,
 
     const update: UpdateCatalogInput = {};
     if (initialItem) {
-      const nextSku = (fields.sku ?? '').trim();
-      if (!nextSku) return reject('El código de producto es obligatorio.', 'sku');
-      if (nextSku !== initialItem.sku) update.sku = nextSku;
       for (const [key] of GENERAL_FIELDS) {
         const value = fields[key] ?? '';
         if (value !== (initialItem[key] ?? '')) update[key] = value.trim();
@@ -121,7 +112,6 @@ export function CatalogForm({ categories, initialItem, hasPhysicalStock = false,
         }
       }
       if (fields.categoryId !== initialItem.categoryId) update.categoryId = fields.categoryId;
-      if (price !== initialItem.basePrice) update.basePrice = price;
       if (serialized !== initialItem.isSerialized) update.isSerialized = serialized;
       if (!secondHand && threshold !== initialItem.minStockThreshold) update.minStockThreshold = threshold;
       if (secondHand !== initialItem.isSecondHand) update.isSecondHand = secondHand;
@@ -178,8 +168,6 @@ export function CatalogForm({ categories, initialItem, hasPhysicalStock = false,
                   {categories.filter((category) => category.active).map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
                 </select>
               </div>
-              <div><label htmlFor="catalog-price" className={LABEL_CLASS}>Precio base (PEN) *</label><input id="catalog-price" name="basePrice" type="number" inputMode="decimal" min="0" step="any" required value={fields.basePrice ?? ''} onChange={(event) => field('basePrice', event.target.value)} className={TEXT_INPUT_CLASS} /></div>
-              {showCatalogCode && <div><label htmlFor="catalog-sku" className={LABEL_CLASS}>{editing ? 'Código de producto *' : 'Código de producto (opcional)'}</label><input id="catalog-sku" name="sku" value={fields.sku ?? ''} onChange={(event) => field('sku', event.target.value)} className={TEXT_INPUT_CLASS} autoComplete="off" spellCheck={false} required={editing} /></div>}
               {!editing && serialized && <div><label htmlFor="catalog-condition" className={LABEL_CLASS}>Condición</label><select id="catalog-condition" value={secondHand ? 'used' : 'new'} onChange={(event) => setSecondHand(event.target.value === 'used')} className={TEXT_INPUT_CLASS}><option value="new">Nuevo</option><option value="used">Segunda mano</option></select></div>}
               {!effectiveSecondHand && <div><label htmlFor="catalog-threshold" className={LABEL_CLASS}>Mínimo recomendado</label><input id="catalog-threshold" name="minStockThreshold" type="number" inputMode="decimal" min="0" step="any" value={fields.minStockThreshold ?? '2'} onChange={(event) => field('minStockThreshold', event.target.value)} className={TEXT_INPUT_CLASS} /></div>}
               <div>

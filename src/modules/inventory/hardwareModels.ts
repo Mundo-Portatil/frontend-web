@@ -3,7 +3,7 @@ export interface HardwareItem {
   id: string; serialNumber: string; catalogId: string; catalogName?: string; catalogSku?: string;
   color?: string | null; companyId?: string; companyName?: string | null; companyRuc?: string | null;
   locationId: string; locationName?: string; status: ItemStatus;
-  costPrice: number | null; salePrice: number | null; isSecondHand?: boolean; createdAt: string; updatedAt: string;
+  purchasePrice: number | null; isSecondHand?: boolean; createdAt: string; updatedAt: string;
 }
 export interface SerialValidation { existingSerials: string[]; allValid: boolean }
 export interface UpdateHardwareItemInput {
@@ -11,8 +11,7 @@ export interface UpdateHardwareItemInput {
   color?: string | null;
   companyId?: string;
   locationId?: string;
-  costPrice?: number | null;
-  salePrice?: number | null;
+  purchasePrice?: number | null;
   status?: ItemStatus;
 }
 export interface BarcodeLabel {
@@ -21,7 +20,7 @@ export interface BarcodeLabel {
   title: string;
   specsSummary: string;
   locationName: string;
-  price: number | null;
+  purchasePrice: number | null;
   entryDate?: string;
   color?: string | null;
   companyName?: string | null;

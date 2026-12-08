@@ -53,7 +53,7 @@ export function QuantityStockPage() {
   const [editLoadError, setEditLoadError] = useState<string | null>(null);
   const [stockFeedback, setStockFeedback] = useState<string | null>(null);
 
-  // Catalog item lookup cache for serialized products to resolve brand/model/sku/price
+  // Catalog item lookup cache for serialized products to resolve brand/model/sku.
   const catalogCacheRef = useRef<Record<string, CatalogItem>>({});
   const [unitsPage, setUnitsPage] = useState(1);
   const [unitsResult, setUnitsResult] = useState<HardwareListResult | null>(null);
@@ -400,7 +400,7 @@ export function QuantityStockPage() {
                     <th scope="col" className="px-4 py-3 font-medium">Control</th>
                     <th scope="col" className="px-4 py-3 font-medium">Ubicación</th>
                     <th scope="col" className="px-4 py-3 font-medium text-right">Cantidad disponible</th>
-                    <th scope="col" className="px-4 py-3 font-medium text-right">Precio</th>
+                    <th scope="col" className="px-4 py-3 font-medium text-right">Precio de compra</th>
                     <th scope="col" className="px-4 py-3 font-medium text-center">Acciones</th>
                   </tr>
                 </thead>
@@ -433,7 +433,7 @@ export function QuantityStockPage() {
                           {item.quantity}
                         </td>
                         <td className="px-4 py-3 text-right text-slate-700 tabular-nums">
-                          {item.salePrice !== null && item.salePrice !== undefined ? item.salePrice : '—'}
+                          {item.purchasePrice != null ? item.purchasePrice : '—'}
                         </td>
                         <td className="px-4 py-3 text-center whitespace-nowrap">
                           {item.controlType === 'serial' ? (
@@ -521,8 +521,8 @@ export function QuantityStockPage() {
                           <span className="font-mono font-medium text-slate-800">{unit.serialNumber}</span>
                         </div>
                         <div className="flex items-center gap-3 text-xs text-slate-500">
-                          {unit.salePrice !== null && unit.salePrice !== undefined && (
-                            <span className="tabular-nums">Precio: {unit.salePrice}</span>
+                          {unit.purchasePrice != null && (
+                            <span className="tabular-nums">Compra: {unit.purchasePrice}</span>
                           )}
                           <StatusIndicator tone="success">En stock</StatusIndicator>
                         </div>

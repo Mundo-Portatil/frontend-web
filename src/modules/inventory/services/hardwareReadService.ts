@@ -6,7 +6,7 @@ export interface AvailableSerialItem {
   serialNumber: string;
   catalogId: string;
   locationId: string;
-  salePrice: number | null;
+  purchasePrice: number | null;
   createdAt: string;
 }
 

@@ -15,9 +15,9 @@ describe('quantityStockService', () => {
   it('uses inbound increment, absolute adjustment and update endpoints with companyId', async () => {
     vi.mocked(apiClient.post).mockResolvedValue({ data: { quantity: 8 } });
     vi.mocked(apiClient.patch).mockResolvedValueOnce({ data: { quantity: 0 } }).mockResolvedValueOnce({ data: { id: 'stock-1', companyId: 'company-2', quantity: 10 } });
-    const inbound = { catalogId: 'product', locationId: 'place', companyId: 'company-1', quantity: 3, costPrice: 0, salePrice: 25 };
+    const inbound = { catalogId: 'product', locationId: 'place', companyId: 'company-1', quantity: 3, purchasePrice: 25 };
     const adjustment = { catalogId: 'product', locationId: 'place', companyId: 'company-1', newQuantity: 0, reason: 'Conteo físico' };
-    const update = { companyId: 'company-2', salePrice: 30 };
+    const update = { companyId: 'company-2', purchasePrice: 30 };
     expect(await inboundQuantityStock(inbound)).toEqual({ quantity: 8 });
     expect(await adjustQuantityStock(adjustment)).toEqual({ quantity: 0 });
     expect(await updateQuantityStock('stock-1', update)).toEqual({ id: 'stock-1', companyId: 'company-2', quantity: 10 });

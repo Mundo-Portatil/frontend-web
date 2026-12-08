@@ -46,8 +46,6 @@ export function QuantityStockForm({ locations, companies, onSaved, onBusyChange,
   const [locationId, setLocationId] = useState(currentLocation?.id ?? '');
   const [companyId, setCompanyId] = useState('');
   const [quantity, setQuantity] = useState('');
-  const [costPrice, setCostPrice] = useState('');
-  const [salePrice, setSalePrice] = useState('');
   const [reason, setReason] = useState('');
   const [review, setReview] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -211,14 +209,6 @@ export function QuantityStockForm({ locations, companies, onSaved, onBusyChange,
     if (mode === 'adjust' && !reason.trim()) {
       return reject('El motivo del ajuste es obligatorio.', 'stock-reason');
     }
-    if (mode === 'inbound') {
-      if (costPrice.trim() && (!Number.isFinite(Number(costPrice)) || Number(costPrice) < 0)) {
-        return reject('El costo debe ser un número igual o mayor que cero.', 'stock-cost');
-      }
-      if (salePrice.trim() && (!Number.isFinite(Number(salePrice)) || Number(salePrice) < 0)) {
-        return reject('El precio de venta debe ser un número igual o mayor que cero.', 'stock-price');
-      }
-    }
     setReview(true);
   }
 
@@ -234,16 +224,12 @@ export function QuantityStockForm({ locations, companies, onSaved, onBusyChange,
       const result = mode === 'inbound'
         ? await inboundQuantityStock({
             catalogId: catalogId.trim(), locationId, companyId, quantity: Number(quantity),
-            ...(costPrice.trim() ? { costPrice: Number(costPrice) } : {}),
-            ...(salePrice.trim() ? { salePrice: Number(salePrice) } : {}),
           })
         : await adjustQuantityStock({ catalogId: catalogId.trim(), locationId, companyId, newQuantity: Number(quantity), reason: reason.trim() });
       if (getAccessToken() !== sessionToken || useAuthStore.getState().user?.id !== accountId) return;
       setReview(false);
       setQuantity('');
       setReason('');
-      setCostPrice('');
-      setSalePrice('');
       setRefRevision((value) => value + 1);
       onSaved(result);
     } catch (failure) {
@@ -370,7 +356,7 @@ export function QuantityStockForm({ locations, companies, onSaved, onBusyChange,
                                 STATUS_LABELS[unit.status],
                                 unit.color ? `Color: ${unit.color}` : 'Sin color',
                                 unit.companyName ?? 'Sin empresa',
-                                unit.salePrice !== null && unit.salePrice !== undefined ? `Venta: ${unit.salePrice}` : null,
+                                unit.purchasePrice !== null && unit.purchasePrice !== undefined ? `Compra: ${unit.purchasePrice}` : null,
                               ].filter(Boolean).join(' · ')}
                             </p>
                           </div>
@@ -445,7 +431,7 @@ export function QuantityStockForm({ locations, companies, onSaved, onBusyChange,
                           {companyId && (
                             <p className="mt-0.5 text-slate-600">
                               Saldo de <strong>{companyName ?? 'la empresa'}</strong>: <strong className="tabular-nums text-slate-900">{matchingStockRow ? matchingStockRow.quantity : 0}</strong> unidades
-                              {matchingStockRow && matchingStockRow.salePrice !== null ? ` · Venta: ${matchingStockRow.salePrice}` : ''}
+                              {matchingStockRow && matchingStockRow.purchasePrice !== null ? ` · Compra: ${matchingStockRow.purchasePrice}` : ''}
                             </p>
                           )}
                         </div>
@@ -507,21 +493,6 @@ export function QuantityStockForm({ locations, companies, onSaved, onBusyChange,
                     <textarea id="stock-reason" name="reason" value={reason} onChange={(event) => setReason(event.target.value)} required rows={3} className={`${TEXT_INPUT_CLASS} h-24 max-h-24 resize-none overflow-y-auto`} />
                   </div>
                 )}
-                {mode === 'inbound' && (
-                  <details className="sm:col-span-2">
-                    <summary className="w-fit cursor-pointer rounded text-sm font-medium text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">Precios (opcional)</summary>
-                    <div className="mt-3 grid gap-4 sm:grid-cols-2">
-                      <div>
-                        <label htmlFor="stock-cost" className={LABEL_CLASS}>Costo unitario (opcional)</label>
-                        <input id="stock-cost" name="costPrice" type="number" inputMode="decimal" min="0" step="any" value={costPrice} onChange={(event) => setCostPrice(event.target.value)} className={TEXT_INPUT_CLASS} />
-                      </div>
-                      <div>
-                        <label htmlFor="stock-price" className={LABEL_CLASS}>Precio de venta (opcional)</label>
-                        <input id="stock-price" name="salePrice" type="number" inputMode="decimal" min="0" step="any" value={salePrice} onChange={(event) => setSalePrice(event.target.value)} className={TEXT_INPUT_CLASS} />
-                      </div>
-                    </div>
-                  </details>
-                )}
               </div>
               <button ref={reviewButtonRef} className={`${PRIMARY_BUTTON_CLASS} w-full sm:w-auto`}>Continuar</button>
             </>
@@ -538,8 +509,6 @@ export function QuantityStockForm({ locations, companies, onSaved, onBusyChange,
             <div className="min-w-0"><dt className="text-slate-500">Empresa de facturación</dt><dd className="break-words font-medium text-slate-900">{companyName}</dd></div>
             <div><dt className="text-slate-500">Operación</dt><dd className="font-medium text-slate-900">{mode === 'inbound' ? `Agregar ${quantity} unidades` : `Dejar ${quantity} unidades en total`}</dd></div>
             {mode === 'adjust' && <div className="min-w-0"><dt className="text-slate-500">Motivo</dt><dd className="whitespace-pre-wrap break-words font-medium text-slate-900">{reason.trim()}</dd></div>}
-            {mode === 'inbound' && costPrice.trim() && <div><dt className="text-slate-500">Costo unitario</dt><dd className="font-medium text-slate-900">{Number(costPrice)}</dd></div>}
-            {mode === 'inbound' && salePrice.trim() && <div><dt className="text-slate-500">Precio de venta</dt><dd className="font-medium text-slate-900">{Number(salePrice)}</dd></div>}
           </dl>
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={busy} className={PRIMARY_BUTTON_CLASS} onClick={() => void confirm()}>{busy ? 'Guardando…' : 'Confirmar operación'}</button>

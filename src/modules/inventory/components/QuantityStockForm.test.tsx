@@ -29,7 +29,7 @@ const company: Company = { id: 'company-1', name: 'Mundo Portátil S.A.C.', ruc:
 const otherCompany: Company = { id: 'company-2', name: 'Importadora Tacna', ruc: '20607654321', address: 'Tacna', active: true, createdAt: '', updatedAt: '' };
 const product = { id: 'product', name: 'Mouse Logitech', sku: 'M170', isSerialized: false, active: true } as CatalogItem;
 const serializedProduct = { id: 'laptop', name: 'Lenovo LOQ', sku: 'NB-1', isSerialized: true, active: true } as CatalogItem;
-const stock = { id: 'stock', catalogId: product.id, locationId: place.id, companyId: company.id, companyName: company.name, quantity: 7, costPrice: 10, salePrice: 20 } as QuantityStock;
+const stock = { id: 'stock', catalogId: product.id, locationId: place.id, companyId: company.id, companyName: company.name, quantity: 7, purchasePrice: 10, updatedAt: '' } as QuantityStock;
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -45,18 +45,16 @@ async function selectProduct(label = 'Producto por cantidad', text = 'Mouse Logi
 }
 
 describe('QuantityStockForm review', () => {
-  it('reviews the named product, location, company and prices, prevents duplicate saves and returns the confirmed stock', async () => {
+  it('reviews the product, location and company without a price field, prevents duplicate saves and returns the confirmed stock', async () => {
     let resolve!: (value: QuantityStock) => void;
     vi.mocked(inboundQuantityStock).mockReturnValue(new Promise((done) => { resolve = done; }));
     const onSaved = vi.fn();
     const user = userEvent.setup();
     render(<QuantityStockForm locations={[place]} companies={[company]} onSaved={onSaved} />);
     await selectProduct();
+    expect(screen.queryByLabelText(/Precio de compra por unidad/)).not.toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText('Empresa de facturación *'), company.id);
     await user.type(screen.getByLabelText('Cantidad que ingresa'), '5');
-    await user.click(screen.getByText('Precios (opcional)'));
-    await user.type(screen.getByLabelText('Costo unitario (opcional)'), '10');
-    await user.type(screen.getByLabelText('Precio de venta (opcional)'), '20');
     await user.click(screen.getByRole('button', { name: 'Continuar' }));
     const review = screen.getByRole('region', { name: 'Confirmar registro' });
     expect(within(review).getByText('Mouse Logitech')).toBeInTheDocument();
@@ -64,14 +62,13 @@ describe('QuantityStockForm review', () => {
     expect(within(review).getByText('Almacén central')).toBeInTheDocument();
     expect(within(review).getByText(company.name)).toBeInTheDocument();
     expect(within(review).getByText('Agregar 5 unidades')).toBeInTheDocument();
-    expect(within(review).getByText('10')).toBeInTheDocument();
-    expect(within(review).getByText('20')).toBeInTheDocument();
+    expect(within(review).queryByText('Precio de compra por unidad')).not.toBeInTheDocument();
     expect(within(review).getByRole('heading')).toHaveFocus();
     expect(inboundQuantityStock).not.toHaveBeenCalled();
     const confirm = screen.getByRole('button', { name: 'Confirmar operación' });
     act(() => { fireEvent.click(confirm); fireEvent.click(confirm); });
     expect(inboundQuantityStock).toHaveBeenCalledTimes(1);
-    expect(inboundQuantityStock).toHaveBeenCalledWith({ catalogId: product.id, locationId: place.id, companyId: company.id, quantity: 5, costPrice: 10, salePrice: 20 });
+    expect(inboundQuantityStock).toHaveBeenCalledWith({ catalogId: product.id, locationId: place.id, companyId: company.id, quantity: 5 });
     expect(screen.getByRole('button', { name: 'Guardando…' })).toBeDisabled();
     await act(async () => resolve(stock));
     expect(onSaved).toHaveBeenCalledWith(stock);
@@ -120,7 +117,7 @@ describe('QuantityStockForm review', () => {
 
   it('allows correcting serial number, color and billing company for serialized products in adjustment mode', async () => {
     vi.mocked(listCatalog).mockResolvedValue({ items: [serializedProduct], total: 1, page: 1, limit: 50 });
-    const unit = { id: 'u1', serialNumber: 'SN-OLD', catalogId: serializedProduct.id, locationId: place.id, companyId: company.id, companyName: company.name, color: 'Negro', status: 'EN_STOCK' as const, costPrice: 1000, salePrice: 1500, createdAt: '', updatedAt: '' };
+    const unit = { id: 'u1', serialNumber: 'SN-OLD', catalogId: serializedProduct.id, locationId: place.id, companyId: company.id, companyName: company.name, color: 'Negro', status: 'EN_STOCK' as const, purchasePrice: 1000, createdAt: '', updatedAt: '' };
     vi.mocked(listHardwareUnits).mockResolvedValue({ items: [unit], total: 1, page: 1, limit: 50 });
     vi.mocked(updateHardwareItem).mockResolvedValue({ ...unit, serialNumber: 'SN-FIXED', color: 'Plateado', companyId: otherCompany.id });
 
