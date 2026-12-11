@@ -1,7 +1,7 @@
 import type { ComponentType, SVGProps } from 'react';
 import type { Role } from '../../modules/foundation/auth/models';
 import { ROUTES } from '../../router/routes';
-import { AuditLogIcon, CategoriesIcon, LocationsIcon, UsersIcon } from './icons';
+import { AuditLogIcon, CategoriesIcon, LocationsIcon, SalesIcon, UsersIcon } from './icons';
 
 /**
  * Centralized, typed navigation definition for the application shell.
@@ -116,6 +116,44 @@ export const NAV_ITEMS: readonly NavItem[] = [
         to: ROUTES.inventoryCompanies,
         roles: ['ADMIN', 'ENCARGADO_ALMACEN', 'VENDEDOR', 'TECNICO'],
         activePaths: [ROUTES.inventoryCompanies],
+      },
+    ],
+  },
+  {
+    id: 'sales',
+    label: 'Ventas',
+    icon: SalesIcon,
+    to: ROUTES.sales,
+    group: 'operations',
+    roles: ['ADMIN', 'ENCARGADO_ALMACEN', 'VENDEDOR', 'TECNICO'],
+    children: [
+      {
+        id: 'sales-new',
+        label: 'Registrar venta',
+        to: ROUTES.salesNew,
+        roles: ['ENCARGADO_ALMACEN'],
+        activePaths: [ROUTES.salesNew],
+      },
+      {
+        id: 'sales-history',
+        label: 'Historial de ventas',
+        to: ROUTES.sales,
+        roles: ['ADMIN', 'ENCARGADO_ALMACEN', 'VENDEDOR', 'TECNICO'],
+        activePaths: [ROUTES.sales],
+      },
+      {
+        id: 'sales-passes',
+        label: 'Pases por pagar',
+        to: ROUTES.salesPasses,
+        roles: ['ADMIN', 'ENCARGADO_ALMACEN'],
+        activePaths: [ROUTES.salesPasses],
+      },
+      {
+        id: 'sales-warranties',
+        label: 'Garantías',
+        to: ROUTES.salesWarranties,
+        roles: ['ADMIN', 'ENCARGADO_ALMACEN', 'VENDEDOR', 'TECNICO'],
+        activePaths: [ROUTES.salesWarranties],
       },
     ],
   },

@@ -25,6 +25,12 @@ const TransferHistoryPage = lazy(() => import('../modules/logistics/pages/Transf
 const TransferDetailPage = lazy(() => import('../modules/logistics/pages/TransferDetailPage').then(module => ({ default: module.TransferDetailPage })));
 const TransferCreatePage = lazy(() => import('../modules/logistics/pages/TransferCreatePage').then(module => ({ default: module.TransferCreatePage })));
 import { TRANSFER_EXECUTOR_ROLES } from '../modules/logistics/permissions';
+const SaleCreatePage = lazy(() => import('../modules/sales/pages/SaleCreatePage').then(module => ({ default: module.SaleCreatePage })));
+const SalesHistoryPage = lazy(() => import('../modules/sales/pages/SalesHistoryPage').then(module => ({ default: module.SalesHistoryPage })));
+const SaleDetailPage = lazy(() => import('../modules/sales/pages/SaleDetailPage').then(module => ({ default: module.SaleDetailPage })));
+const ThirdPartyPassesPage = lazy(() => import('../modules/sales/pages/ThirdPartyPassesPage').then(module => ({ default: module.ThirdPartyPassesPage })));
+const WarrantiesPage = lazy(() => import('../modules/sales/pages/WarrantiesPage').then(module => ({ default: module.WarrantiesPage })));
+import { SALES_MANAGEMENT_ROLES, SALES_REGISTER_ROLES } from '../modules/sales/permissions';
 
 /**
  * Public route for guests: shows the loading screen while the session is
@@ -94,6 +100,11 @@ export function AppRouter() {
           <Route path={ROUTES.logistics} element={<DeferredRoute><TransferHistoryPage /></DeferredRoute>} />
           <Route path={ROUTES.logisticsNew} element={<RoleGuard allowedRoles={TRANSFER_EXECUTOR_ROLES}><DeferredRoute><TransferCreatePage /></DeferredRoute></RoleGuard>} />
           <Route path={`${ROUTES.logistics}/:id`} element={<DeferredRoute><TransferDetailPage /></DeferredRoute>} />
+          <Route path={ROUTES.sales} element={<DeferredRoute><SalesHistoryPage /></DeferredRoute>} />
+          <Route path={ROUTES.salesNew} element={<RoleGuard allowedRoles={SALES_REGISTER_ROLES}><DeferredRoute><SaleCreatePage /></DeferredRoute></RoleGuard>} />
+          <Route path={ROUTES.salesPasses} element={<RoleGuard allowedRoles={SALES_MANAGEMENT_ROLES}><DeferredRoute><ThirdPartyPassesPage /></DeferredRoute></RoleGuard>} />
+          <Route path={ROUTES.salesWarranties} element={<DeferredRoute><WarrantiesPage /></DeferredRoute>} />
+          <Route path={`${ROUTES.sales}/:id`} element={<DeferredRoute><SaleDetailPage /></DeferredRoute>} />
           <Route path={ROUTES.profile} element={<DeferredRoute><ProfilePage /></DeferredRoute>} />
           <Route path={ROUTES.locations} element={<DeferredRoute><LocationsPage /></DeferredRoute>} />
           <Route path={ROUTES.unauthorized} element={<UnauthorizedPage />} />

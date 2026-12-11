@@ -59,6 +59,16 @@ export function CloseIcon(props: LayoutIconProps) {
   );
 }
 
+export function SalesIcon(props: LayoutIconProps) {
+  return (
+    <svg {...ICON_BASE_PROPS} {...props}>
+      <path d="M6 3h12l1 4H5l1-4Z" />
+      <path d="M5 7v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7" />
+      <path d="M9 12h6M9 16h4" />
+    </svg>
+  );
+}
+
 export function ChevronLeftIcon(props: LayoutIconProps) {
   return (
     <svg {...ICON_BASE_PROPS} {...props}>

@@ -18,6 +18,22 @@ vi.mock('../modules/logistics/services/transferService', () => ({
   listTransfers: vi.fn(), getTransferDetail: vi.fn(), createDirectTransfer: vi.fn(),
 }));
 
+vi.mock('../modules/sales/services/salesService', () => ({
+  listSales: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, limit: 20 }),
+  getSaleDetail: vi.fn(),
+  getSaleReceipt: vi.fn(),
+  createSale: vi.fn(),
+}));
+vi.mock('../modules/sales/services/thirdPartyPassService', () => ({
+  listThirdPartyPasses: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, limit: 20 }),
+  payThirdPartyPass: vi.fn(),
+}));
+vi.mock('../modules/sales/services/warrantyService', () => ({
+  listWarranties: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, limit: 20 }),
+  createWarranty: vi.fn(),
+  resolveWarrantyItem: vi.fn(),
+}));
+
 vi.mock('../modules/foundation/locations/components/LocationSelector', () => ({
   LocationSelector: () => null,
 }));
@@ -357,4 +373,16 @@ it.each([ADMIN, { ...ADMIN, role: 'ENCARGADO_ALMACEN' as const }])('navigates fr
   expect(await screen.findByRole('heading', { name: 'Empresas de facturación', level: 1 })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Registrar empresa de facturación' })).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'Iniciar sesión' })).not.toBeInTheDocument();
+});
+
+it.each([ADMIN, VENDEDOR, TECNICO])('blocks $role from opening /sales/new while allowing ENCARGADO_ALMACEN', async (sessionUser) => {
+  useAuthStore.setState({ status: 'authenticated', user: sessionUser });
+  renderAt('/sales/new');
+  expect(await screen.findByRole('heading', { name: 'Acceso denegado' })).toBeInTheDocument();
+});
+
+it('allows ENCARGADO_ALMACEN to open /sales/new and /sales/passes', async () => {
+  useAuthStore.setState({ status: 'authenticated', user: { ...ADMIN, role: 'ENCARGADO_ALMACEN' } });
+  renderAt('/sales/new');
+  expect(await screen.findByRole('heading', { name: 'Registrar venta (POS)' })).toBeInTheDocument();
 });
