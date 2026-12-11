@@ -119,4 +119,26 @@ describe('CompaniesPage', () => {
     await act(async () => finish([company]));
     expect(screen.queryByText(company.name)).not.toBeInTheDocument();
   });
+
+  it('creates and edits optional phone and receiptTerms for thermal receipts', async () => {
+    vi.mocked(service.createCompany).mockResolvedValue({ ...company, phone: '952111222', receiptTerms: 'Garantía 12 meses' });
+    const user = userEvent.setup();
+    render(<CompaniesPage />);
+    await screen.findByText(company.name);
+    await user.click(screen.getByRole('button', { name: 'Registrar empresa de facturación' }));
+    await user.type(screen.getByLabelText('Razón social o nombre comercial'), company.name);
+    await user.type(screen.getByLabelText('RUC'), company.ruc);
+    await user.type(screen.getByLabelText('Dirección fiscal'), company.address);
+    await user.type(screen.getByLabelText('Teléfono / WhatsApp (opcional)'), '952111222');
+    await user.type(screen.getByLabelText('Términos de garantía en ticket (opcional)'), 'Garantía 12 meses');
+    await user.click(screen.getByRole('button', { name: 'Crear empresa de facturación' }));
+
+    expect(service.createCompany).toHaveBeenCalledWith({
+      name: company.name,
+      ruc: company.ruc,
+      address: company.address,
+      phone: '952111222',
+      receiptTerms: 'Garantía 12 meses',
+    });
+  });
 });

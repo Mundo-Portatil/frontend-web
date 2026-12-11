@@ -106,15 +106,18 @@ it('deactivates and reactivates a product from the edit form with an active-only
   expect(updateCatalogItem).toHaveBeenCalledWith(laptop.id, { active: true });
 });
 
-it('prevents deactivating a product with physical stock while still allowing reactivation', async () => {
+it('allows deactivating a product with physical stock and reactivating it later', async () => {
   const user = userEvent.setup();
   const first = render(<CatalogForm categories={[category]} initialItem={laptop} hasPhysicalStock onSaved={vi.fn()} />);
   const activeCheckbox = screen.getByRole('checkbox', { name: 'Activo' });
   expect(activeCheckbox).toBeChecked();
-  expect(activeCheckbox).toBeDisabled();
-  expect(screen.getByText('No se puede desactivar mientras existan existencias físicas en inventario.')).toBeInTheDocument();
+  expect(activeCheckbox).toBeEnabled();
+  await user.click(activeCheckbox);
+  await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+  expect(updateCatalogItem).toHaveBeenCalledWith(laptop.id, { active: false });
   first.unmount();
 
+  vi.mocked(updateCatalogItem).mockClear();
   render(<CatalogForm categories={[category]} initialItem={{ ...laptop, active: false }} hasPhysicalStock onSaved={vi.fn()} />);
   const inactiveCheckbox = screen.getByRole('checkbox', { name: 'Activo' });
   expect(inactiveCheckbox).not.toBeChecked();

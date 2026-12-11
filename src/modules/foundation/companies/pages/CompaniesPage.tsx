@@ -37,6 +37,8 @@ export function CompaniesPage() {
   const [name, setName] = useState('');
   const [ruc, setRuc] = useState('');
   const [address, setAddress] = useState('');
+  const [phone, setPhone] = useState('');
+  const [receiptTerms, setReceiptTerms] = useState('');
   const [active, setActive] = useState(true);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [isSaving, setIsSaving] = useState(false);
@@ -72,21 +74,23 @@ export function CompaniesPage() {
 
   function resetForm() {
     setEditing(null);
-    setName(''); setRuc(''); setAddress(''); setActive(true);
+    setName(''); setRuc(''); setAddress(''); setPhone(''); setReceiptTerms(''); setActive(true);
     setFieldErrors({}); setShowForm(false);
     restoreFocus();
   }
 
   function startCreate() {
     setEditing(null);
-    setName(''); setRuc(''); setAddress(''); setActive(true);
+    setName(''); setRuc(''); setAddress(''); setPhone(''); setReceiptTerms(''); setActive(true);
     setFieldErrors({}); setFeedback(null); setShowForm(true);
   }
 
   function startEdit(company: Company) {
     if (saving.current) return;
     setEditing(company);
-    setName(company.name); setRuc(company.ruc); setAddress(company.address); setActive(company.active);
+    setName(company.name); setRuc(company.ruc); setAddress(company.address);
+    setPhone(company.phone ?? ''); setReceiptTerms(company.receiptTerms ?? '');
+    setActive(company.active);
     setFieldErrors({}); setFeedback(null); setShowForm(true);
   }
 
@@ -105,11 +109,21 @@ export function CompaniesPage() {
     const role = useAuthStore.getState().user?.role;
     if (saving.current || !['ADMIN', 'ENCARGADO_ALMACEN'].includes(role ?? '') || !validate()) return;
 
-    const clean = { name: name.trim(), ruc: ruc.trim(), address: address.trim() };
+    const cleanPhone = phone.trim();
+    const cleanTerms = receiptTerms.trim();
+    const clean = {
+      name: name.trim(),
+      ruc: ruc.trim(),
+      address: address.trim(),
+      ...(cleanPhone ? { phone: cleanPhone } : {}),
+      ...(cleanTerms ? { receiptTerms: cleanTerms } : {}),
+    };
     const payload: UpdateCompanyInput = editing ? {
       ...(clean.name !== editing.name ? { name: clean.name } : {}),
       ...(clean.ruc !== editing.ruc ? { ruc: clean.ruc } : {}),
       ...(clean.address !== editing.address ? { address: clean.address } : {}),
+      ...(cleanPhone !== (editing.phone ?? '') ? { phone: cleanPhone || null } : {}),
+      ...(cleanTerms !== (editing.receiptTerms ?? '') ? { receiptTerms: cleanTerms || null } : {}),
       ...(active !== editing.active ? { active } : {}),
     } : clean;
     if (editing && !Object.keys(payload).length) {
@@ -186,6 +200,14 @@ export function CompaniesPage() {
                   <label htmlFor="company-address" className={LABEL_CLASS}>Dirección fiscal</label>
                   <textarea id="company-address" autoComplete="street-address" rows={2} value={address} onChange={(event) => { setAddress(event.target.value); setFieldErrors((current) => ({ ...current, address: undefined })); }} aria-invalid={Boolean(fieldErrors.address)} aria-describedby={fieldErrors.address ? 'company-address-error' : undefined} className={`${TEXT_INPUT_CLASS} h-24 resize-none overflow-y-auto${fieldErrors.address ? ` ${TEXT_INPUT_INVALID_CLASS}` : ''}`} />
                   {fieldErrors.address && <p id="company-address-error" className="mt-1 text-sm text-red-600">{fieldErrors.address}</p>}
+                </div>
+                <div>
+                  <label htmlFor="company-phone" className={LABEL_CLASS}>Teléfono / WhatsApp (opcional)</label>
+                  <input id="company-phone" autoComplete="tel" maxLength={40} value={phone} onChange={(event) => setPhone(event.target.value)} className={TEXT_INPUT_CLASS} placeholder="Ej. 952 000 000" />
+                </div>
+                <div className={editing ? '' : 'sm:col-span-2'}>
+                  <label htmlFor="company-receipt-terms" className={LABEL_CLASS}>Términos de garantía en ticket (opcional)</label>
+                  <textarea id="company-receipt-terms" rows={2} maxLength={500} value={receiptTerms} onChange={(event) => setReceiptTerms(event.target.value)} className={`${TEXT_INPUT_CLASS} h-20 resize-none overflow-y-auto`} placeholder="Ej. Garantía de 12 meses por fallas de fábrica." />
                 </div>
                 {editing && <div className="sm:col-span-2"><label htmlFor="company-active" className={LABEL_CLASS}>Estado de la empresa</label><select id="company-active" value={String(active)} onChange={(event) => setActive(event.target.value === 'true')} className={TEXT_INPUT_CLASS}><option value="true">Activa</option><option value="false">Inactiva</option></select></div>}
                 <div className="flex flex-wrap gap-2 sm:col-span-2">

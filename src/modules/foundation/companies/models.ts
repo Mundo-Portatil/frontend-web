@@ -4,6 +4,8 @@ export interface Company {
   name: string;
   ruc: string;
   address: string;
+  phone?: string | null;
+  receiptTerms?: string | null;
   active: boolean;
   createdAt: string;
   updatedAt: string;
@@ -13,6 +15,8 @@ export interface CreateCompanyInput {
   name: string;
   ruc: string;
   address: string;
+  phone?: string | null;
+  receiptTerms?: string | null;
   active?: boolean;
 }
 
@@ -20,6 +24,8 @@ export interface UpdateCompanyInput {
   name?: string;
   ruc?: string;
   address?: string;
+  phone?: string | null;
+  receiptTerms?: string | null;
   active?: boolean;
 }
 
