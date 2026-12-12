@@ -22,12 +22,12 @@ export function useSaleBootstrap() {
   const [locations, setLocations] = useState<Location[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [sellers, setSellers] = useState<User[]>([]);
+  const [sellersRestricted, setSellersRestricted] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   useEffect(() => {
     let active = true;
-    const canListUsers = currentUser?.role === 'ADMIN';
     const fallbackSeller: User[] = currentUser && ELIGIBLE_SELLER_ROLES.has(currentUser.role)
       ? [{
           id: currentUser.id,
@@ -45,14 +45,17 @@ export function useSaleBootstrap() {
     void Promise.all([
       listActiveLocations(),
       listCompanies({ active: true }),
-      canListUsers ? listUsers().catch(() => fallbackSeller) : Promise.resolve(fallbackSeller),
+      listUsers()
+        .then((users) => ({ users, restricted: false }))
+        .catch(() => ({ users: fallbackSeller, restricted: true })),
     ])
-      .then(([locs, comps, users]) => {
+      .then(([locs, comps, sellersResult]) => {
         if (!active) return;
         setLocations(locs.filter((loc) => loc.active));
         setCompanies(comps.filter((comp) => comp.active));
-        const activeSellers = users.filter((u) => u.active && ELIGIBLE_SELLER_ROLES.has(u.role));
+        const activeSellers = sellersResult.users.filter((u) => u.active && ELIGIBLE_SELLER_ROLES.has(u.role));
         setSellers(activeSellers.length ? activeSellers : fallbackSeller);
+        setSellersRestricted(sellersResult.restricted);
       })
       .catch((cause) => {
         if (active) setError(asAppError(cause).message);
@@ -65,7 +68,7 @@ export function useSaleBootstrap() {
     };
   }, [currentUser]);
 
-  return { locations, companies, sellers, loading, error };
+  return { locations, companies, sellers, sellersRestricted, loading, error };
 }
 
 export function useSaleSerialLookup() {
@@ -77,11 +80,10 @@ export function useSaleSerialLookup() {
 
   async function find(
     code: string,
-    sourceLocationId: string,
     existingIds: string[],
     fallbackCatalogName?: string,
   ): Promise<HardwareItem | null> {
-    if (!code.trim() || !sourceLocationId) return null;
+    if (!code.trim()) return null;
     request.current?.abort();
     const controller = new AbortController();
     request.current = controller;
@@ -104,10 +106,6 @@ export function useSaleSerialLookup() {
       }
       if (item.status !== 'EN_STOCK') {
         setError('La unidad no está disponible en stock para la venta.');
-        return null;
-      }
-      if (item.locationId !== sourceLocationId) {
-        setError('La unidad no se encuentra en la sede de origen seleccionada.');
         return null;
       }
       return item;

@@ -1,12 +1,10 @@
-import { useCallback, useState, type FormEvent } from 'react';
-import { CheckboxField } from '../../../components/forms/CheckboxField';
+import { useState, type FormEvent } from 'react';
 import { useBarcodeScanner } from '../../../hooks/useBarcodeScanner';
 import { LABEL_CLASS, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS, TEXT_INPUT_CLASS } from '../../../utils/formStyles';
 import type { Location } from '../../foundation/locations/models';
 import {
   CatalogProductPicker,
   getAvailableSerials,
-  listQuantityStock,
   type AvailableSerialItem,
   type CatalogItem,
 } from '../../inventory';
@@ -15,7 +13,7 @@ import { useSaleSerialLookup, useSourceCompanyStocks } from '../hooks/useSaleRes
 
 interface SaleOwnItemPickerProps {
   locations: Location[];
-  defaultLocationId: string;
+  saleLocationId: string;
   lines: SaleDraftLine[];
   onAdd: (line: SaleDraftLine) => void;
   scannerEnabled: boolean;
@@ -23,16 +21,15 @@ interface SaleOwnItemPickerProps {
 
 export function SaleOwnItemPicker({
   locations,
-  defaultLocationId,
+  saleLocationId,
   lines,
   onAdd,
   scannerEnabled,
 }: SaleOwnItemPickerProps) {
-  const [sourceLocationId, setSourceLocationId] = useState(defaultLocationId || (locations[0]?.id ?? ''));
-  const [serialCode, setSerialCode] = useState('');
-  const [serialPrice, setSerialPrice] = useState('');
-  const [serialGift, setSerialGift] = useState(false);
+  const [overrideLocationId, setOverrideLocationId] = useState<string | null>(null);
+  const qtyLocationId = overrideLocationId ?? (saleLocationId || (locations[0]?.id ?? ''));
 
+  const [serialCode, setSerialCode] = useState('');
   const [serialCatalog, setSerialCatalog] = useState<CatalogItem | null>(null);
   const [availableSerials, setAvailableSerials] = useState<AvailableSerialItem[]>([]);
   const [loadingSerials, setLoadingSerials] = useState(false);
@@ -41,32 +38,23 @@ export function SaleOwnItemPicker({
   const [qtyCatalog, setQtyCatalog] = useState<CatalogItem | null>(null);
   const [qtyCompanyId, setQtyCompanyId] = useState('');
   const [qtyCount, setQtyCount] = useState('1');
-  const [qtyPrice, setQtyPrice] = useState('');
-  const [qtyGift, setQtyGift] = useState(false);
   const [localError, setLocalError] = useState('');
 
   const lookup = useSaleSerialLookup();
-  const companyStocks = useSourceCompanyStocks(sourceLocationId, qtyCatalog?.id ?? '');
+  const companyStocks = useSourceCompanyStocks(qtyLocationId, qtyCatalog?.id ?? '');
   const selectedStock = companyStocks.rows?.find((row) => row.companyId === qtyCompanyId);
 
   const existingSerialIds = lines
     .filter((line): line is Extract<SaleDraftLine, { kind: 'serial' }> => line.kind === 'serial')
     .map((line) => line.hardwareItemId);
 
-  const sourceLocationName = locations.find((loc) => loc.id === sourceLocationId)?.name ?? 'Sede';
+  const qtyLocationName = locations.find((loc) => loc.id === qtyLocationId)?.name ?? 'Sede';
+  const locationNameOf = (id: string, fallback?: string) =>
+    fallback || locations.find((loc) => loc.id === id)?.name || 'Sede';
 
   async function addSerialByCode(value: string, fallbackName?: string) {
     setLocalError('');
-    if (!sourceLocationId) {
-      setLocalError('Selecciona la sede de origen del producto.');
-      return;
-    }
-    const parsedPrice = serialGift ? 0 : Number(serialPrice || '0');
-    if (!serialGift && (!Number.isFinite(parsedPrice) || parsedPrice < 0)) {
-      setLocalError('Ingresa un precio válido para el equipo.');
-      return;
-    }
-    const unit = await lookup.find(value, sourceLocationId, existingSerialIds, fallbackName);
+    const unit = await lookup.find(value, existingSerialIds, fallbackName);
     if (!unit) return;
     onAdd({
       lineId: `serial:${unit.id}`,
@@ -74,16 +62,14 @@ export function SaleOwnItemPicker({
       hardwareItemId: unit.id,
       serialNumber: unit.serialNumber,
       label: unit.catalogName || unit.catalogSku || 'Equipo serializado',
-      sourceLocationId,
-      sourceLocationName,
+      sourceLocationId: unit.locationId,
+      sourceLocationName: locationNameOf(unit.locationId, unit.locationName),
       companyId: unit.companyId ?? '',
       companyName: unit.companyName ?? 'Empresa registrada',
-      unitPrice: serialGift ? 0 : parsedPrice,
-      isGift: serialGift,
+      unitPrice: 0,
+      isGift: false,
     });
     setSerialCode('');
-    setSerialPrice('');
-    setSerialGift(false);
   }
 
   useBarcodeScanner((value) => {
@@ -95,26 +81,16 @@ export function SaleOwnItemPicker({
     void addSerialByCode(serialCode);
   }
 
-  const checkSerialAvailability = useCallback(async (item: CatalogItem, locId: string, signal: AbortSignal) => {
-    const items = await getAvailableSerials(item.id, locId, signal);
-    return items.length;
-  }, []);
-
-  const checkQtyAvailability = useCallback(async (item: CatalogItem, locId: string, signal: AbortSignal) => {
-    const res = await listQuantityStock({ locationId: locId, catalogItemId: item.id, page: 1, limit: 100 }, signal);
-    return res.items.reduce((sum, row) => sum + row.quantity, 0);
-  }, []);
-
   async function handleSelectSerialCatalog(selected: CatalogItem | null) {
     setSerialCatalog(selected);
     setSelectedSerialId('');
-    if (!selected || !sourceLocationId) {
+    if (!selected) {
       setAvailableSerials([]);
       return;
     }
     setLoadingSerials(true);
     try {
-      setAvailableSerials(await getAvailableSerials(selected.id, sourceLocationId));
+      setAvailableSerials(await getAvailableSerials(selected.id));
     } catch {
       setAvailableSerials([]);
     } finally {
@@ -132,64 +108,36 @@ export function SaleOwnItemPicker({
 
   function addQuantityLine() {
     setLocalError('');
-    if (!qtyCatalog || !sourceLocationId || !qtyCompanyId || !selectedStock) return;
+    if (!qtyCatalog || !qtyLocationId || !qtyCompanyId || !selectedStock) return;
     const count = Number(qtyCount);
-    const price = qtyGift ? 0 : Number(qtyPrice || '0');
     if (!Number.isInteger(count) || count <= 0 || count > selectedStock.quantity) {
       setLocalError('La cantidad supera el stock disponible en esa sede y empresa.');
       return;
     }
-    if (!qtyGift && (!Number.isFinite(price) || price < 0)) {
-      setLocalError('Ingresa un precio unitario válido.');
-      return;
-    }
     onAdd({
-      lineId: `qty:${qtyCatalog.id}:${sourceLocationId}:${qtyCompanyId}:${qtyGift ? 'gift' : 'sale'}:${Date.now()}`,
+      lineId: `qty:${qtyCatalog.id}:${qtyLocationId}:${qtyCompanyId}:${Date.now()}`,
       kind: 'quantity',
       catalogId: qtyCatalog.id,
       label: qtyCatalog.name || `${qtyCatalog.brand} ${qtyCatalog.model}`.trim(),
-      sourceLocationId,
-      sourceLocationName,
+      sourceLocationId: qtyLocationId,
+      sourceLocationName: qtyLocationName,
       companyId: qtyCompanyId,
       companyName: selectedStock.companyName ?? 'Empresa registrada',
       quantity: count,
       available: selectedStock.quantity,
-      unitPrice: qtyGift ? 0 : price,
-      isGift: qtyGift,
+      unitPrice: 0,
+      isGift: false,
     });
     setQtyCount('1');
-    setQtyPrice('');
-    setQtyGift(false);
   }
 
   const unselectedSerials = availableSerials.filter((s) => !existingSerialIds.includes(s.id));
 
   return (
     <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4" aria-label="Agregar productos del inventario">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="text-base font-semibold text-slate-900">Productos propios (inventario)</h2>
-          <p className="text-xs text-slate-500">Cada ítem descuenta stock de su sede de origen seleccionada.</p>
-        </div>
-        <label className="min-w-48">
-          <span className={LABEL_CLASS}>Sede de descuento (línea)</span>
-          <select
-            className={TEXT_INPUT_CLASS}
-            value={sourceLocationId}
-            onChange={(event) => {
-              setSourceLocationId(event.target.value);
-              setSerialCatalog(null);
-              setAvailableSerials([]);
-              setQtyCatalog(null);
-              setQtyCompanyId('');
-            }}
-          >
-            <option value="">Selecciona una sede</option>
-            {locations.map((loc) => (
-              <option key={loc.id} value={loc.id}>{loc.name}</option>
-            ))}
-          </select>
-        </label>
+      <div>
+        <h2 className="text-base font-semibold text-slate-900">Productos del inventario</h2>
+        <p className="text-xs text-slate-500">Las series descuentan automáticamente de la sede donde están ubicadas.</p>
       </div>
 
       {(localError || lookup.error) && (
@@ -197,9 +145,9 @@ export function SaleOwnItemPicker({
       )}
 
       <div className="space-y-3 border-t border-slate-100 pt-3">
-        <h3 className="text-sm font-semibold text-slate-800">Con número de serie</h3>
-        <form onSubmit={submitScan} className="grid gap-3 sm:grid-cols-12 sm:items-end">
-          <label className="sm:col-span-5">
+        <h3 className="text-sm font-semibold text-slate-800">Por serie / escáner</h3>
+        <form onSubmit={submitScan} className="flex flex-col gap-2 sm:flex-row sm:items-end">
+          <label className="min-w-0 flex-1">
             <span className={LABEL_CLASS}>Serie o código</span>
             <input
               className={TEXT_INPUT_CLASS}
@@ -209,38 +157,16 @@ export function SaleOwnItemPicker({
               autoComplete="off"
             />
           </label>
-          <label className="sm:col-span-3">
-            <span className={LABEL_CLASS}>Precio venta (S/)</span>
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              disabled={serialGift}
-              value={serialGift ? '0' : serialPrice}
-              onChange={(event) => setSerialPrice(event.target.value)}
-              className={TEXT_INPUT_CLASS}
-            />
-          </label>
-          <div className="sm:col-span-2">
-            <CheckboxField
-              id="sale-serial-gift"
-              label="Regalo"
-              checked={serialGift}
-              onChange={(event) => setSerialGift(event.target.checked)}
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <button className={`${PRIMARY_BUTTON_CLASS} w-full`} disabled={lookup.loading || !serialCode.trim()}>
-              {lookup.loading ? 'Buscando…' : 'Agregar'}
-            </button>
-          </div>
+          <button className={`${PRIMARY_BUTTON_CLASS} h-10 w-full sm:w-auto`} disabled={lookup.loading || !serialCode.trim()}>
+            {lookup.loading ? 'Buscando…' : 'Agregar'}
+          </button>
         </form>
 
         <CatalogProductPicker
           id="sale-serial-catalog"
           serialized={true}
-          locationId={sourceLocationId}
-          checkAvailability={checkSerialAvailability}
+          activeOnly={false}
+          label="Buscar equipo por modelo"
           onChange={() => { void handleSelectSerialCatalog(null); }}
           onSelect={(item) => { void handleSelectSerialCatalog(item); }}
         />
@@ -259,44 +185,65 @@ export function SaleOwnItemPicker({
                 </option>
                 {unselectedSerials.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.serialNumber}{s.companyName ? ` · ${s.companyName}` : ''}{s.companyRuc ? ` · RUC ${s.companyRuc}` : ''}
+                    {s.serialNumber} · {locationNameOf(s.locationId)}{s.companyName ? ` · ${s.companyName}` : ''}
                   </option>
                 ))}
               </select>
             </label>
             <button
               type="button"
-              className={SECONDARY_BUTTON_CLASS}
+              className={`${SECONDARY_BUTTON_CLASS} h-10`}
               disabled={!selectedSerialId || lookup.loading}
               onClick={() => void addSelectedSerial()}
             >
-              Agregar serie elegida
+              Agregar serie
             </button>
           </div>
         )}
       </div>
 
       <div className="space-y-3 border-t border-slate-100 pt-3">
-        <h3 className="text-sm font-semibold text-slate-800">Por cantidad / accesorios / upgrades</h3>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+          <h3 className="text-sm font-semibold text-slate-800">Por cantidad / accesorios</h3>
+          <label className="min-w-48">
+            <span className={LABEL_CLASS}>Retirar stock desde</span>
+            <select
+              className={TEXT_INPUT_CLASS}
+              value={qtyLocationId}
+              onChange={(event) => {
+                const val = event.target.value;
+                setOverrideLocationId(val === saleLocationId ? null : val);
+                setQtyCompanyId('');
+              }}
+            >
+              {locations.map((loc) => (
+                <option key={loc.id} value={loc.id}>
+                  {loc.id === saleLocationId ? `${loc.name} (sede de venta)` : loc.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
         <CatalogProductPicker
           id="sale-qty-catalog"
           serialized={false}
-          locationId={sourceLocationId}
-          checkAvailability={checkQtyAvailability}
+          activeOnly={false}
+          label="Buscar producto"
           onChange={() => { setQtyCatalog(null); setQtyCompanyId(''); }}
           onSelect={(item) => { setQtyCatalog(item); setQtyCompanyId(''); }}
         />
         {qtyCatalog && (
           <div className="grid gap-3 sm:grid-cols-12 sm:items-end">
-            <label className="sm:col-span-5">
-              <span className={LABEL_CLASS}>Empresa / RUC *</span>
+            <label className="sm:col-span-6">
+              <span className={LABEL_CLASS}>Empresa / RUC en {qtyLocationName} *</span>
               <select
                 className={TEXT_INPUT_CLASS}
                 value={qtyCompanyId}
                 onChange={(event) => setQtyCompanyId(event.target.value)}
                 disabled={!companyStocks.rows?.length}
               >
-                <option value="">{companyStocks.rows ? 'Selecciona empresa' : 'Consultando stock…'}</option>
+                <option value="">{companyStocks.rows ? (companyStocks.rows.length ? 'Selecciona empresa' : 'Sin stock en esta sede') : 'Consultando stock…'}</option>
                 {companyStocks.rows?.map((row) => (
                   <option key={row.companyId} value={row.companyId}>
                     {row.companyName ?? 'Empresa'}{row.companyRuc ? ` · RUC ${row.companyRuc}` : ''} ({row.quantity} disp.)
@@ -304,7 +251,7 @@ export function SaleOwnItemPicker({
                 ))}
               </select>
             </label>
-            <label className="sm:col-span-2">
+            <label className="sm:col-span-3">
               <span className={LABEL_CLASS}>Cantidad</span>
               <input
                 type="number"
@@ -315,28 +262,10 @@ export function SaleOwnItemPicker({
                 className={TEXT_INPUT_CLASS}
               />
             </label>
-            <label className="sm:col-span-2">
-              <span className={LABEL_CLASS}>Precio (S/)</span>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                disabled={qtyGift}
-                value={qtyGift ? '0' : qtyPrice}
-                onChange={(event) => setQtyPrice(event.target.value)}
-                className={TEXT_INPUT_CLASS}
-              />
-            </label>
-            <div className="flex flex-wrap items-end gap-2 sm:col-span-12 lg:col-span-3">
-              <CheckboxField
-                id="sale-qty-gift"
-                label="Regalo"
-                checked={qtyGift}
-                onChange={(event) => setQtyGift(event.target.checked)}
-              />
+            <div className="sm:col-span-3">
               <button
                 type="button"
-                className={PRIMARY_BUTTON_CLASS}
+                className={`${PRIMARY_BUTTON_CLASS} h-10 w-full`}
                 disabled={!qtyCompanyId || !selectedStock}
                 onClick={addQuantityLine}
               >

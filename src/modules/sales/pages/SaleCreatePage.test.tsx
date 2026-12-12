@@ -113,23 +113,26 @@ describe('SaleCreatePage', () => {
     const user = userEvent.setup();
     render(<MemoryRouter><SaleCreatePage /></MemoryRouter>);
 
-    await screen.findByLabelText('Nombre o razón social del cliente *');
-    await user.type(screen.getByLabelText('Nombre o razón social del cliente *'), 'Juan Pérez');
+    await screen.findByLabelText('Nombre o razón social *');
+    await user.type(screen.getByLabelText('Nombre o razón social *'), 'Juan Pérez');
 
     await user.type(screen.getByLabelText('Serie o código'), 'SN-100');
-    await user.type(screen.getByLabelText('Precio venta (S/)'), '2500');
     await user.click(screen.getByRole('button', { name: 'Agregar' }));
     await screen.findByText('Lenovo LOQ');
+    await user.clear(screen.getByLabelText('Precio venta (S/) de Lenovo LOQ'));
+    await user.type(screen.getByLabelText('Precio venta (S/) de Lenovo LOQ'), '2500');
 
+    await user.click(screen.getByRole('tab', { name: 'Pase de terceros' }));
     const passSection = screen.getByRole('region', { name: 'Agregar producto por pase de terceros' });
     await user.type(within(passSection).getByLabelText('Tienda / puesto origen *'), 'Puesto 115');
     await user.type(within(passSection).getByLabelText('Marca *'), 'HP');
     await user.type(within(passSection).getByLabelText('Modelo *'), '15s');
-    await user.type(within(passSection).getByLabelText('Precio venta (S/) *'), '1000');
     await user.type(within(passSection).getByLabelText('Costo acordado (opcional)'), '850');
     fireEvent.submit(within(passSection).getByRole('button', { name: 'Agregar pase' }).closest('form')!);
 
     await screen.findByText('HP 15s');
+    await user.clear(screen.getByLabelText('Precio venta (S/) de HP 15s'));
+    await user.type(screen.getByLabelText('Precio venta (S/) de HP 15s'), '1000');
     await user.click(screen.getByRole('button', { name: 'Revisar comprobante' }));
 
     const dialog = await screen.findByRole('dialog');

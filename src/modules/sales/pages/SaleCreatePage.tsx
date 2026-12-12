@@ -28,7 +28,7 @@ import { CUSTOMER_DOC_LABELS, RECEIPT_TYPE_LABELS, validateSaleDraft } from '../
 function SalePosWorkspace() {
   const user = useAuthStore((state) => state.user);
   const activeLocation = useLocationStore((state) => state.activeLocation);
-  const { locations, companies, sellers, loading, error: loadError } = useSaleBootstrap();
+  const { locations, companies, sellers, sellersRestricted, loading, error: loadError } = useSaleBootstrap();
   const [draft, dispatch] = useReducer(
     saleDraftReducer,
     emptySaleDraft({
@@ -36,6 +36,7 @@ function SalePosWorkspace() {
       sellerUserId: user?.id ?? '',
     }),
   );
+  const [entryMode, setEntryMode] = useState<'own' | 'pass'>('own');
   const [reviewOpen, setReviewOpen] = useState(false);
   const [validationError, setValidationError] = useState('');
   const creator = useCreateSale();
@@ -79,14 +80,19 @@ function SalePosWorkspace() {
 
   const effectiveLocationId = draft.locationId || activeLocation?.id || locations[0]?.id || '';
   const effectiveSellerId = draft.sellerUserId || user?.id || sellers[0]?.id || '';
+  const effectiveDocType: CustomerDocType = draft.receiptType === 'FACTURA' ? 'RUC' : draft.customerDocType;
   const effectiveDraft = {
     ...draft,
     locationId: effectiveLocationId,
     sellerUserId: effectiveSellerId,
+    customerDocType: effectiveDocType,
   };
 
   const ownCompanies = getOwnCompanyIds(effectiveDraft.lines);
   const hasOwnLines = effectiveDraft.lines.some((line) => line.kind !== 'pass');
+  const hasPassLines = effectiveDraft.lines.some((line) => line.kind === 'pass');
+  const showPassCompanySelector = !hasOwnLines && (entryMode === 'pass' || hasPassLines);
+
   const resolvedCompanyId = ownCompanies[0] ?? effectiveDraft.companyId;
   const resolvedCompanyName =
     companies.find((c) => c.id === resolvedCompanyId)?.name ??
@@ -110,7 +116,7 @@ function SalePosWorkspace() {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-slate-900">Registrar venta (POS)</h1>
-          <p className="text-sm text-slate-600">Emisión de boletas, facturas y notas de venta con descuento por sede.</p>
+          <p className="text-sm text-slate-600">Emisión rápida de boletas, facturas y notas de venta.</p>
         </div>
         <Link to={ROUTES.sales} className={SECONDARY_BUTTON_CLASS}>Historial de ventas</Link>
       </header>
@@ -160,64 +166,60 @@ function SalePosWorkspace() {
           </select>
         </label>
 
-        <label>
-          <span className={LABEL_CLASS}>Vendedor *</span>
-          <select
-            className={TEXT_INPUT_CLASS}
-            value={effectiveSellerId}
-            onChange={(event) => dispatch({ type: 'field', patch: { sellerUserId: event.target.value } })}
-          >
-            <option value="">Selecciona colaborador</option>
-            {sellers.map((seller) => (
-              <option key={seller.id} value={seller.id}>{seller.name} ({seller.role})</option>
-            ))}
-          </select>
-        </label>
-
-        {!hasOwnLines && (
-          <label>
-            <span className={LABEL_CLASS}>Empresa emisora (solo pases) *</span>
+        <div className="min-w-0">
+          <label className="block">
+            <span className={LABEL_CLASS}>Vendedor *</span>
             <select
               className={TEXT_INPUT_CLASS}
-              value={effectiveDraft.companyId}
-              onChange={(event) => dispatch({ type: 'field', patch: { companyId: event.target.value } })}
+              value={effectiveSellerId}
+              onChange={(event) => dispatch({ type: 'field', patch: { sellerUserId: event.target.value } })}
             >
-              <option value="">Selecciona empresa</option>
-              {companies.map((c) => (
-                <option key={c.id} value={c.id}>{c.name} · {c.ruc}</option>
+              <option value="">Selecciona colaborador</option>
+              {sellers.map((seller) => (
+                <option key={seller.id} value={seller.id}>{seller.name} ({seller.role})</option>
               ))}
             </select>
           </label>
-        )}
+          {sellersRestricted && (
+            <p className="mt-1 text-[11px] text-amber-700">
+              Solo se muestra tu usuario porque el backend aún limita <code>/users</code> a ADMIN.
+            </p>
+          )}
+        </div>
 
         <label>
           <span className={LABEL_CLASS}>Tipo doc. cliente *</span>
           <select
             className={TEXT_INPUT_CLASS}
-            value={effectiveDraft.customerDocType}
+            value={effectiveDocType}
+            disabled={effectiveDraft.receiptType === 'FACTURA'}
             onChange={(event) => dispatch({ type: 'field', patch: { customerDocType: event.target.value as CustomerDocType } })}
           >
-            {(Object.keys(CUSTOMER_DOC_LABELS) as CustomerDocType[]).map((docType) => (
-              <option key={docType} value={docType}>{CUSTOMER_DOC_LABELS[docType]}</option>
-            ))}
+            {effectiveDraft.receiptType === 'FACTURA' ? (
+              <option value="RUC">RUC</option>
+            ) : (
+              (Object.keys(CUSTOMER_DOC_LABELS) as CustomerDocType[]).map((docType) => (
+                <option key={docType} value={docType}>{CUSTOMER_DOC_LABELS[docType]}</option>
+              ))
+            )}
           </select>
         </label>
 
-        {effectiveDraft.customerDocType !== 'SIN_DOC' && (
+        {effectiveDocType !== 'SIN_DOC' && (
           <label>
-            <span className={LABEL_CLASS}>Número de documento *</span>
+            <span className={LABEL_CLASS}>Número de {effectiveDocType} *</span>
             <input
               className={TEXT_INPUT_CLASS}
-              maxLength={effectiveDraft.customerDocType === 'RUC' ? 11 : 8}
+              maxLength={effectiveDocType === 'RUC' ? 11 : 8}
               value={effectiveDraft.customerDocNumber}
               onChange={(event) => dispatch({ type: 'field', patch: { customerDocNumber: event.target.value } })}
-              placeholder={effectiveDraft.customerDocType === 'RUC' ? '11 dígitos' : '8 dígitos'}
+              placeholder={effectiveDocType === 'RUC' ? '11 dígitos' : '8 dígitos'}
             />
           </label>
         )}
 
-        <label className="sm:col-span-2">
-          <span className={LABEL_CLASS}>Nombre o razón social del cliente *</span>
+        <label className={effectiveDocType === 'SIN_DOC' ? 'sm:col-span-2' : ''}>
+          <span className={LABEL_CLASS}>Nombre o razón social *</span>
           <input
             className={TEXT_INPUT_CLASS}
             value={effectiveDraft.customerName}
@@ -227,33 +229,73 @@ function SalePosWorkspace() {
         </label>
 
         <label className="sm:col-span-2">
-          <span className={LABEL_CLASS}>Dirección del cliente (opcional)</span>
+          <span className={LABEL_CLASS}>Dirección (opcional)</span>
           <input
             className={TEXT_INPUT_CLASS}
             value={effectiveDraft.customerAddress}
             onChange={(event) => dispatch({ type: 'field', patch: { customerAddress: event.target.value } })}
           />
         </label>
+
+        {showPassCompanySelector && (
+          <label className="sm:col-span-2">
+            <span className={LABEL_CLASS}>Empresa emisora (venta por pase) *</span>
+            <select
+              className={TEXT_INPUT_CLASS}
+              value={effectiveDraft.companyId}
+              onChange={(event) => dispatch({ type: 'field', patch: { companyId: event.target.value } })}
+            >
+              <option value="">Selecciona empresa emisora</option>
+              {companies.map((c) => (
+                <option key={c.id} value={c.id}>{c.name} · {c.ruc}</option>
+              ))}
+            </select>
+          </label>
+        )}
       </section>
 
       <div className="grid min-w-0 gap-5 lg:grid-cols-12">
-        <div className="min-w-0 space-y-5 lg:col-span-7">
-          <SaleOwnItemPicker
-            locations={locations}
-            defaultLocationId={effectiveLocationId}
-            lines={effectiveDraft.lines}
-            onAdd={(line) => {
-              setValidationError('');
-              dispatch({ type: 'addLine', line });
-            }}
-            scannerEnabled={!reviewOpen && creator.phase !== 'submitting'}
-          />
-          <SalePassItemForm
-            onAdd={(line) => {
-              setValidationError('');
-              dispatch({ type: 'addLine', line });
-            }}
-          />
+        <div className="min-w-0 space-y-4 lg:col-span-7">
+          <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-1" role="tablist" aria-label="Tipo de producto a agregar">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={entryMode === 'own'}
+              onClick={() => setEntryMode('own')}
+              className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${entryMode === 'own' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
+            >
+              Inventario propio
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={entryMode === 'pass'}
+              onClick={() => setEntryMode('pass')}
+              className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${entryMode === 'pass' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}
+            >
+              Pase de terceros
+            </button>
+          </div>
+
+          {entryMode === 'own' ? (
+            <SaleOwnItemPicker
+              locations={locations}
+              saleLocationId={effectiveLocationId}
+              lines={effectiveDraft.lines}
+              onAdd={(line) => {
+                setValidationError('');
+                dispatch({ type: 'addLine', line });
+              }}
+              scannerEnabled={!reviewOpen && creator.phase !== 'submitting'}
+            />
+          ) : (
+            <SalePassItemForm
+              onAdd={(line) => {
+                setValidationError('');
+                dispatch({ type: 'addLine', line });
+              }}
+            />
+          )}
         </div>
 
         <div className="min-w-0 space-y-4 lg:col-span-5">

@@ -1,5 +1,4 @@
 import { useState, type FormEvent } from 'react';
-import { CheckboxField } from '../../../components/forms/CheckboxField';
 import { LABEL_CLASS, SECONDARY_BUTTON_CLASS, TEXT_INPUT_CLASS } from '../../../utils/formStyles';
 import type { PassSaleLine } from '../draftModels';
 
@@ -9,9 +8,7 @@ export function SalePassItemForm({ onAdd }: { onAdd: (line: PassSaleLine) => voi
   const [passModel, setPassModel] = useState('');
   const [serialNumber, setSerialNumber] = useState('');
   const [quantity, setQuantity] = useState('1');
-  const [unitPrice, setUnitPrice] = useState('');
   const [passAgreedCost, setPassAgreedCost] = useState('');
-  const [isGift, setIsGift] = useState(false);
   const [error, setError] = useState('');
 
   function submit(event: FormEvent) {
@@ -22,14 +19,9 @@ export function SalePassItemForm({ onAdd }: { onAdd: (line: PassSaleLine) => voi
       return;
     }
     const qty = Number(quantity);
-    const price = isGift ? 0 : Number(unitPrice);
     const cost = passAgreedCost.trim() ? Number(passAgreedCost) : null;
     if (!Number.isInteger(qty) || qty <= 0) {
       setError('La cantidad debe ser un entero positivo.');
-      return;
-    }
-    if (!isGift && (!unitPrice.trim() || !Number.isFinite(price) || price < 0)) {
-      setError('Ingresa el precio de venta al cliente.');
       return;
     }
     if (cost !== null && (!Number.isFinite(cost) || cost < 0)) {
@@ -44,28 +36,26 @@ export function SalePassItemForm({ onAdd }: { onAdd: (line: PassSaleLine) => voi
       passModel: passModel.trim(),
       serialNumber: serialNumber.trim().toUpperCase(),
       quantity: qty,
-      unitPrice: isGift ? 0 : price,
+      unitPrice: 0,
       passAgreedCost: cost,
-      isGift,
+      isGift: false,
     });
     setPassOriginStore('');
     setPassBrand('');
     setPassModel('');
     setSerialNumber('');
     setQuantity('1');
-    setUnitPrice('');
     setPassAgreedCost('');
-    setIsGift(false);
   }
 
   return (
     <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-4" aria-label="Agregar producto por pase de terceros">
       <div>
         <h2 className="text-base font-semibold text-slate-900">Producto por pase (terceros)</h2>
-        <p className="text-xs text-slate-500">No descuenta stock propio ni revela «pase» en el comprobante impreso.</p>
+        <p className="text-xs text-slate-500">No descuenta stock propio ni muestra «pase» en el ticket.</p>
       </div>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-      <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <label>
           <span className={LABEL_CLASS}>Tienda / puesto origen *</span>
           <input className={TEXT_INPUT_CLASS} value={passOriginStore} onChange={(e) => setPassOriginStore(e.target.value)} placeholder="Ej. Puesto 115 - Bolognesi" />
@@ -87,16 +77,11 @@ export function SalePassItemForm({ onAdd }: { onAdd: (line: PassSaleLine) => voi
           <input type="number" min="1" step="1" className={TEXT_INPUT_CLASS} value={quantity} onChange={(e) => setQuantity(e.target.value)} />
         </label>
         <label>
-          <span className={LABEL_CLASS}>Precio venta (S/) *</span>
-          <input type="number" min="0" step="0.01" disabled={isGift} className={TEXT_INPUT_CLASS} value={isGift ? '0' : unitPrice} onChange={(e) => setUnitPrice(e.target.value)} />
-        </label>
-        <label>
           <span className={LABEL_CLASS}>Costo acordado (opcional)</span>
           <input type="number" min="0" step="0.01" className={TEXT_INPUT_CLASS} value={passAgreedCost} onChange={(e) => setPassAgreedCost(e.target.value)} />
         </label>
-        <div className="flex flex-wrap items-end gap-2">
-          <CheckboxField id="pass-gift" label="Regalo" checked={isGift} onChange={(e) => setIsGift(e.target.checked)} />
-          <button type="submit" className={SECONDARY_BUTTON_CLASS}>Agregar pase</button>
+        <div className="sm:col-span-2 lg:col-span-3">
+          <button type="submit" className={`${SECONDARY_BUTTON_CLASS} h-10`}>Agregar pase</button>
         </div>
       </form>
     </section>
