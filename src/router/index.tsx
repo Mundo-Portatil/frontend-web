@@ -26,6 +26,7 @@ const TransferDetailPage = lazy(() => import('../modules/logistics/pages/Transfe
 const TransferCreatePage = lazy(() => import('../modules/logistics/pages/TransferCreatePage').then(module => ({ default: module.TransferCreatePage })));
 import { TRANSFER_EXECUTOR_ROLES } from '../modules/logistics/permissions';
 const SaleCreatePage = lazy(() => import('../modules/sales/pages/SaleCreatePage').then(module => ({ default: module.SaleCreatePage })));
+const GiftKitsPage = lazy(() => import('../modules/sales/pages/GiftKitsPage').then(module => ({ default: module.GiftKitsPage })));
 const SalesHistoryPage = lazy(() => import('../modules/sales/pages/SalesHistoryPage').then(module => ({ default: module.SalesHistoryPage })));
 const SaleDetailPage = lazy(() => import('../modules/sales/pages/SaleDetailPage').then(module => ({ default: module.SaleDetailPage })));
 const ThirdPartyPassesPage = lazy(() => import('../modules/sales/pages/ThirdPartyPassesPage').then(module => ({ default: module.ThirdPartyPassesPage })));
@@ -102,6 +103,7 @@ export function AppRouter() {
           <Route path={`${ROUTES.logistics}/:id`} element={<DeferredRoute><TransferDetailPage /></DeferredRoute>} />
           <Route path={ROUTES.sales} element={<DeferredRoute><SalesHistoryPage /></DeferredRoute>} />
           <Route path={ROUTES.salesNew} element={<RoleGuard allowedRoles={SALES_REGISTER_ROLES}><DeferredRoute><SaleCreatePage /></DeferredRoute></RoleGuard>} />
+          <Route path={ROUTES.salesKits} element={<RoleGuard allowedRoles={SALES_MANAGEMENT_ROLES}><DeferredRoute><GiftKitsPage /></DeferredRoute></RoleGuard>} />
           <Route path={ROUTES.salesPasses} element={<RoleGuard allowedRoles={SALES_MANAGEMENT_ROLES}><DeferredRoute><ThirdPartyPassesPage /></DeferredRoute></RoleGuard>} />
           <Route path={ROUTES.salesWarranties} element={<DeferredRoute><WarrantiesPage /></DeferredRoute>} />
           <Route path={`${ROUTES.sales}/:id`} element={<DeferredRoute><SaleDetailPage /></DeferredRoute>} />

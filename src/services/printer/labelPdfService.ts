@@ -10,6 +10,57 @@ export interface PrintableBarcodeLabel {
   ingressDate?: string | null;
   specsSummary?: string;
   locationName?: string;
+  companyName?: string | null;
+}
+
+const LEGAL_COMPANY_SUFFIXES = new Set(['SAC', 'SA', 'SAA', 'SRL', 'EIRL']);
+const COMPANY_CONNECTORS = new Set(['DE', 'DEL', 'LA', 'LAS', 'EL', 'LOS', 'Y']);
+
+/** Extracts clean uppercase initials from a billing company name. */
+export function formatCompanyInitials(companyName?: string | null): string | null {
+  const trimmed = companyName?.trim();
+  if (!trimmed) return null;
+
+  const normalized = trimmed
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/\./g, '')
+    .replace(/[^A-Z0-9\s]/g, ' ');
+
+  const words = normalized
+    .split(/\s+/)
+    .filter((word) => word.length > 0 && !LEGAL_COMPANY_SUFFIXES.has(word) && !COMPANY_CONNECTORS.has(word));
+
+  if (!words.length) return null;
+  if (words.length === 1) return words[0].slice(0, 3);
+  return words.map((word) => word[0]).join('');
+}
+
+function fitSingleLineText(
+  measure: jsPDF,
+  text: string,
+  options: { bold: boolean; maxFont: number; minFont: number; maxWidth: number },
+): { text: string; fontSize: number } {
+  let fontSize = options.maxFont;
+  measure.setFont('helvetica', options.bold ? 'bold' : 'normal');
+  while (fontSize >= options.minFont) {
+    measure.setFontSize(fontSize);
+    if (measure.getTextWidth(text) <= options.maxWidth) {
+      return { text, fontSize };
+    }
+    fontSize = Math.round((fontSize - 0.2) * 100) / 100;
+  }
+
+  measure.setFontSize(options.minFont);
+  let truncated = text;
+  while (truncated.length > 1 && measure.getTextWidth(`${truncated}…`) > options.maxWidth) {
+    truncated = truncated.slice(0, -1).trimEnd();
+  }
+  return {
+    text: truncated.length < text.length ? `${truncated}…` : truncated,
+    fontSize: options.minFont,
+  };
 }
 interface BarcodeEncoding { data: string }
 export function encodeLabelBarcode(value: string): string {
@@ -84,11 +135,25 @@ function planLabelSheets(labels: readonly PrintableBarcodeLabel[], options: Labe
     const dividerY = 6.2;
     const headerY = 4.6;
     const headerSize = 5.2;
+    const usableWidth = width - MARGIN_MM * 2;
+    measure.setFont('helvetica', 'normal');
+    measure.setFontSize(headerSize);
+    const dateWidth = measure.getTextWidth(ingressDate);
+    const maxHeaderLeftWidth = Math.max(20, usableWidth - dateWidth - 2.5);
+    const companyInitials = formatCompanyInitials(label.companyName);
+    const rawHeaderLeft = companyInitials
+      ? `MUNDO PORTÁTILES | ${companyInitials}`
+      : 'MUNDO PORTÁTILES';
+    const headerLeft = fitSingleLineText(measure, rawHeaderLeft, {
+      bold: true,
+      maxFont: headerSize,
+      minFont: 3.6,
+      maxWidth: maxHeaderLeftWidth,
+    });
     const texts: LabelText[] = [
-      { text: 'MUNDO PORTÁTIL', x: MARGIN_MM, y: headerY, size: headerSize, bold: true, align: 'left' },
+      { text: headerLeft.text, x: MARGIN_MM, y: headerY, size: headerLeft.fontSize, bold: true, align: 'left' },
       { text: ingressDate, x: width - MARGIN_MM, y: headerY, size: headerSize, bold: false, align: 'right' },
     ];
-    const usableWidth = width - MARGIN_MM * 2;
     const brand = fitTextLines(measure, label.title.trim() || 'Producto', {
       bold: true, maxFont: 7.6, minFont: 5.1, maxLines: 2, maxWidth: usableWidth,
       message: 'El nombre de marca es demasiado largo para los formatos disponibles sin omitir texto.',
@@ -103,7 +168,8 @@ function planLabelSheets(labels: readonly PrintableBarcodeLabel[], options: Labe
     const modelStart = brandY + brand.lineStep + (reference.lines.length ? 0.35 : 0);
     reference.lines.forEach((text, index) => texts.push({ text, x: width / 2, y: modelStart + index * reference.lineStep, size: reference.fontSize, bold: false, align: 'center' }));
     const textBottom = reference.lines.length ? modelStart + reference.lineStep * (reference.lines.length - 1) : brandY;
-    const footerText = `${label.serialNumber ? 'S/N: ' : 'SKU: '}${label.serialNumber ?? label.barcodeValue}`;
+    const rawCode = (label.serialNumber ?? label.barcodeValue).trim();
+    const footerText = rawCode.replace(/^(?:S\/N|SKU)\s*:\s*/i, '').trim() || rawCode;
     const footer = fitTextLines(measure, footerText, {
       bold: false, maxFont: 5.8, minFont: 5, maxLines: 2, maxWidth: usableWidth,
       message: 'El número de serie o código es demasiado largo para los formatos disponibles sin omitir texto.',

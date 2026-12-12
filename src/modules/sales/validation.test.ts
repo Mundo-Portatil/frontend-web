@@ -113,4 +113,33 @@ describe('sales permissions and validation', () => {
       ],
     });
   });
+
+  it('accumulates identical gift quantity lines in addLines and guards total available stock', () => {
+    let draft = baseDraft({ lines: [{ ...qtyGiftLine, quantity: 2, available: 4 }] });
+
+    // Adding 1 more gift unit of the same (catalogId, sourceLocationId, companyId, isGift: true) merges to 3
+    draft = saleDraftReducer(draft, {
+      type: 'addLines',
+      lines: [{ ...qtyGiftLine, lineId: 'l-new', quantity: 1, available: 4 }],
+    });
+    expect(draft.lines).toHaveLength(1);
+    expect(draft.lines[0].kind === 'quantity' && draft.lines[0].quantity).toBe(3);
+
+    // Adding 2 more would reach 5 > available 4, so reducer prevents exceeding stock
+    draft = saleDraftReducer(draft, {
+      type: 'addLines',
+      lines: [{ ...qtyGiftLine, lineId: 'l-overflow', quantity: 2, available: 4 }],
+    });
+    expect(draft.lines[0].kind === 'quantity' && draft.lines[0].quantity).toBe(3);
+
+    // Paid + gift lines exceeding total available are rejected by validateSaleDraft
+    const paidLine: SaleDraftLine = {
+      ...qtyGiftLine,
+      lineId: 'l-paid',
+      quantity: 2,
+      unitPrice: 50,
+      isGift: false,
+    };
+    expect(validateSaleDraft(baseDraft({ lines: [draft.lines[0], paidLine] }))).toMatch(/excede el stock disponible/);
+  });
 });

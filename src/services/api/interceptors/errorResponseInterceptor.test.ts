@@ -134,4 +134,38 @@ describe('errorResponseInterceptor', () => {
       message: 'Error interno del servidor. Intenta nuevamente.',
     });
   });
+
+  it('translates technical English validation and HTTP messages into business Spanish', async () => {
+    await expect(
+      errorResponseInterceptor(makeHttpError(400, { message: ['catalogId must be a UUID'] })),
+    ).rejects.toEqual({
+      kind: 'validation',
+      status: 400,
+      message: 'Uno de los identificadores seleccionados no es válido.',
+    });
+
+    await expect(
+      errorResponseInterceptor(makeHttpError(400, { message: ['property extraField should not exist'] })),
+    ).rejects.toEqual({
+      kind: 'validation',
+      status: 400,
+      message: 'Se enviaron datos adicionales no permitidos. Revisa el formulario.',
+    });
+
+    await expect(
+      errorResponseInterceptor(makeHttpError(400, { message: 'Bad Request' })),
+    ).rejects.toEqual({
+      kind: 'validation',
+      status: 400,
+      message: 'Datos inválidos. Revisa la información enviada.',
+    });
+
+    await expect(
+      errorResponseInterceptor(makeHttpError(409, { message: 'Catalog item already exists' })),
+    ).rejects.toEqual({
+      kind: 'unknown',
+      status: 409,
+      message: 'Ya existe un registro con esos datos.',
+    });
+  });
 });

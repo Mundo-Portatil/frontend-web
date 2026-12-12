@@ -5,15 +5,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { selectCatalogProduct } from '../../../test/selectCatalogProduct';
 import { QuantityStockPage } from './QuantityStockPage';
 import * as service from '../services/quantityStockService';
-import { listCompanies } from '../../foundation/companies/services/companyService';
 import { listLocations } from '../../foundation/locations/services/locationService';
 import { listCategories } from '../services/categoryService';
 import { listCatalog, getCatalogDetail } from '../services/catalogService';
 import { listHardwareUnits } from '../services/hardwareReadService';
 import { useAuthStore } from '../../../stores/authStore';
 import type { CatalogItem } from '../catalogModels';
-vi.mock('../services/quantityStockService', () => ({ listQuantityStock: vi.fn(), inboundQuantityStock: vi.fn(), adjustQuantityStock: vi.fn(), updateQuantityStock: vi.fn() }));
-vi.mock('../../foundation/companies/services/companyService', () => ({ listCompanies: vi.fn() }));
+vi.mock('../services/quantityStockService', () => ({ listQuantityStock: vi.fn(), inboundQuantityStock: vi.fn(), adjustQuantityStock: vi.fn() }));
 vi.mock('../services/categoryService', () => ({ listCategories: vi.fn() }));
 vi.mock('../services/catalogService', () => ({ listCatalog: vi.fn(), getCatalogDetail: vi.fn() }));
 vi.mock('../services/hardwareReadService', () => ({ listHardwareUnits: vi.fn(), getHardwareLifecycle: vi.fn(), getAvailableSerials: vi.fn() }));
@@ -115,11 +113,13 @@ it('shows both serialized products and quantity products grouped by location and
   expect(screen.getByText('Lenovo LOQ 15arp10')).toBeInTheDocument();
   expect(screen.getByRole('cell', { name: '1200' })).toBeInTheDocument();
   expect(listHardwareUnits).not.toHaveBeenCalled();
-  await screen.findByRole('button', { name: 'Ver unidades' });
+  await waitFor(() => expect(screen.getAllByRole('button', { name: 'Ver unidades' })).toHaveLength(2));
   expect(screen.getAllByText('Por serie').length).toBeGreaterThanOrEqual(1);
 
-  // Verify units action without quantity inside the button
-  const viewUnitsBtn = screen.getByRole('button', { name: 'Ver unidades' });
+  // Verify units action on serialized row
+  const serialRow = screen.getByText('Lenovo LOQ 15arp10').closest('tr');
+  expect(serialRow).not.toBeNull();
+  const viewUnitsBtn = within(serialRow!).getByRole('button', { name: 'Ver unidades' });
   expect(viewUnitsBtn).toBeInTheDocument();
   await user.click(viewUnitsBtn);
   expect(screen.getByRole('dialog', { name: 'Unidades disponibles' })).toBeInTheDocument();
@@ -228,32 +228,48 @@ it('resolves control type directly from GET /quantity-stock isSerialized without
   expect(getCatalogDetail).not.toHaveBeenCalled();
 });
 
-it('lets inventory managers edit billing company and purchase price of quantity rows and hides Edit from sellers', async () => {
-  const quantityRow = { ...stock, id: 'row-qty', catalogId: 'cat-qty', catalogBrand: 'Logitech', catalogModel: 'M170', catalogSku: 'MOU-1', isSerialized: false, companyId: 'company-1', companyName: 'Mundo Portátil S.A.C.', quantity: 15, purchasePrice: 10 };
-  vi.mocked(service.listQuantityStock).mockResolvedValue({ items: [quantityRow], total: 1, page: 1, limit: 50 });
-  vi.mocked(listCompanies).mockResolvedValue([
-    { id: 'company-1', name: 'Mundo Portátil S.A.C.', ruc: '20601234567', address: 'Tacna', active: true, createdAt: '', updatedAt: '' },
-    { id: 'company-2', name: 'Importadora Tacna', ruc: '20607654321', address: 'Tacna', active: true, createdAt: '', updatedAt: '' },
-  ]);
-  vi.mocked(service.updateQuantityStock).mockResolvedValue({ ...quantityRow, companyId: 'company-2', companyName: 'Importadora Tacna', purchasePrice: 25 });
+it('shows only Ver unidades action for both serialized and quantity rows and displays lot breakdown for quantity products', async () => {
+  const quantityRow = {
+    ...stock,
+    id: 'row-qty',
+    catalogId: 'cat-qty',
+    catalogBrand: 'Logitech',
+    catalogModel: 'M170',
+    catalogSku: 'MOU-1',
+    isSerialized: false,
+    companyId: 'company-1',
+    companyName: 'Mundo Portátil S.A.C.',
+    companyRuc: '20601234567',
+    quantity: 15,
+    purchasePrice: 10,
+  };
+  const serialRow = {
+    ...stock,
+    id: 'row-ser',
+    catalogId: 'cat-ser',
+    catalogBrand: 'Lenovo',
+    catalogModel: 'LOQ 15',
+    catalogSku: 'NB-1',
+    isSerialized: true,
+    quantity: 3,
+  };
+  vi.mocked(service.listQuantityStock)
+    .mockResolvedValueOnce({ items: [quantityRow, serialRow], total: 2, page: 1, limit: 50 })
+    .mockResolvedValueOnce({ items: [quantityRow], total: 1, page: 1, limit: 100 });
   const user = userEvent.setup();
-  const { unmount } = render(<MemoryRouter><QuantityStockPage /></MemoryRouter>);
-
-  await user.click(await screen.findByRole('button', { name: 'Editar lote de Logitech M170' }));
-  await screen.findByRole('option', { name: /Importadora Tacna/ });
-  await user.selectOptions(screen.getByLabelText('Empresa de facturación *'), 'company-2');
-  expect(screen.getByText(/se fusionarán automáticamente/)).toBeInTheDocument();
-  await user.clear(screen.getByLabelText('Precio de compra (opcional)'));
-  await user.type(screen.getByLabelText('Precio de compra (opcional)'), '25');
-  await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
-
-  expect(await screen.findByText('Existencias por cantidad actualizadas correctamente.')).toBeInTheDocument();
-  expect(service.updateQuantityStock).toHaveBeenCalledWith('row-qty', { companyId: 'company-2', purchasePrice: 25 });
-  expect(service.listQuantityStock).toHaveBeenCalledTimes(2);
-  unmount();
-
-  useAuthStore.setState({ user: { ...session, role: 'VENDEDOR' } });
   render(<MemoryRouter><QuantityStockPage /></MemoryRouter>);
-  await screen.findByText('Logitech M170');
-  expect(screen.queryByRole('button', { name: /Editar lote/ })).not.toBeInTheDocument();
+
+  expect(await screen.findByText('Logitech M170')).toBeInTheDocument();
+  expect(screen.getByText('Lenovo LOQ 15')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Editar/i })).not.toBeInTheDocument();
+
+  const qtyTr = screen.getByText('Logitech M170').closest('tr');
+  expect(qtyTr).not.toBeNull();
+  await user.click(within(qtyTr!).getByRole('button', { name: 'Ver unidades' }));
+
+  const dialog = await screen.findByRole('dialog', { name: 'Unidades disponibles' });
+  expect(within(dialog).getByText(/Mundo Portátil S\.A\.C\./)).toBeInTheDocument();
+  expect(within(dialog).getByText('15 unid.')).toBeInTheDocument();
+  expect(within(dialog).getByText('Compra: S/ 10.00')).toBeInTheDocument();
+  expect(listHardwareUnits).not.toHaveBeenCalled();
 });

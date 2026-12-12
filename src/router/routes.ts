@@ -9,6 +9,7 @@ export const ROUTES = {
   logisticsNew: '/logistics/new',
   sales: '/sales',
   salesNew: '/sales/new',
+  salesKits: '/sales/kits',
   salesPasses: '/sales/passes',
   salesWarranties: '/sales/warranties',
   locations: '/locations',

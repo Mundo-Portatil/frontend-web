@@ -80,7 +80,14 @@ export function SaleLinesList({
               <li key={line.lineId} className="space-y-2 p-3 text-sm">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
-                    <p className="font-semibold text-slate-900">{title}</p>
+                    <p className="font-semibold text-slate-900">
+                      {title}
+                      {line.isGift && (
+                        <span className="ml-2 inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-800">
+                          Regalo
+                        </span>
+                      )}
+                    </p>
                     <p className="text-xs text-slate-600">
                       {line.kind === 'serial' && `Serie: ${line.serialNumber} · ${line.sourceLocationName} · ${line.companyName}`}
                       {line.kind === 'quantity' && `Cantidad: ${line.quantity} · ${line.sourceLocationName} · ${line.companyName}`}
@@ -100,7 +107,7 @@ export function SaleLinesList({
                 <div className="grid gap-2 sm:grid-cols-12 sm:items-end">
                   <label
                     className={
-                      line.kind === 'quantity'
+                      line.kind === 'quantity' || line.kind === 'serial'
                         ? 'sm:col-span-6'
                         : 'sm:col-span-9'
                     }
@@ -119,7 +126,7 @@ export function SaleLinesList({
                       }
                     />
                   </label>
-                  {line.kind === 'quantity' && (
+                  {(line.kind === 'quantity' || line.kind === 'serial') && (
                     <div className="sm:col-span-3">
                       <label className={`inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2 text-xs font-medium transition-colors ${line.isGift ? 'border-emerald-400 bg-emerald-50 text-emerald-800' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}>
                         <input

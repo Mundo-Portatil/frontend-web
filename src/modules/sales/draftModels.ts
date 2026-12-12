@@ -82,44 +82,89 @@ export const emptySaleDraft = (defaults?: Partial<Pick<SaleDraft, 'locationId' |
 export type SaleDraftAction =
   | { type: 'field'; patch: Partial<Omit<SaleDraft, 'lines'>> }
   | { type: 'addLine'; line: SaleDraftLine }
+  | { type: 'addLines'; lines: SaleDraftLine[] }
   | { type: 'updateLine'; lineId: string; patch: Partial<Pick<SaleDraftLine, 'unitPrice' | 'isGift'>> & { quantity?: number } }
   | { type: 'removeLine'; lineId: string }
   | { type: 'reset'; defaults?: Partial<Pick<SaleDraft, 'locationId' | 'sellerUserId'>> };
+
+export function getQueuedQuantityTotal(
+  lines: readonly SaleDraftLine[],
+  catalogId: string,
+  sourceLocationId: string,
+  companyId: string,
+): number {
+  return lines.reduce((sum, line) => {
+    if (
+      line.kind === 'quantity' &&
+      line.catalogId === catalogId &&
+      line.sourceLocationId === sourceLocationId &&
+      line.companyId === companyId
+    ) {
+      return sum + line.quantity;
+    }
+    return sum;
+  }, 0);
+}
+
+function applyAddLine(lines: SaleDraftLine[], newLine: SaleDraftLine): SaleDraftLine[] {
+  if (newLine.kind === 'serial') {
+    const duplicate = lines.some(
+      (line) => line.kind === 'serial' && line.hardwareItemId === newLine.hardwareItemId,
+    );
+    return duplicate ? lines : [...lines, newLine];
+  }
+
+  if (newLine.kind === 'quantity') {
+    if (!Number.isInteger(newLine.quantity) || newLine.quantity < 1) {
+      return lines;
+    }
+    const queuedTotal = getQueuedQuantityTotal(
+      lines,
+      newLine.catalogId,
+      newLine.sourceLocationId,
+      newLine.companyId,
+    );
+    if (queuedTotal + newLine.quantity > newLine.available) {
+      return lines;
+    }
+
+    const existing = lines.find(
+      (line): line is QuantitySaleLine =>
+        line.kind === 'quantity' &&
+        line.catalogId === newLine.catalogId &&
+        line.sourceLocationId === newLine.sourceLocationId &&
+        line.companyId === newLine.companyId &&
+        line.isGift === newLine.isGift,
+    );
+
+    if (existing) {
+      return lines.map((line) =>
+        line === existing
+          ? {
+              ...line,
+              quantity: existing.quantity + newLine.quantity,
+              available: Math.min(existing.available, newLine.available),
+            }
+          : line,
+      );
+    }
+  }
+
+  return [...lines, newLine];
+}
 
 export function saleDraftReducer(state: SaleDraft, action: SaleDraftAction): SaleDraft {
   switch (action.type) {
     case 'field':
       return { ...state, ...action.patch };
-    case 'addLine': {
-      if (action.line.kind === 'serial') {
-        const serialToAdd = action.line;
-        const duplicate = state.lines.some(
-          (line) => line.kind === 'serial' && line.hardwareItemId === serialToAdd.hardwareItemId,
-        );
-        if (duplicate) return state;
+    case 'addLine':
+      return { ...state, lines: applyAddLine(state.lines, action.line) };
+    case 'addLines': {
+      let nextLines = state.lines;
+      for (const line of action.lines) {
+        nextLines = applyAddLine(nextLines, line);
       }
-      if (action.line.kind === 'quantity') {
-        const lineToAdd = action.line;
-        const existing = state.lines.find(
-          (line): line is QuantitySaleLine =>
-            line.kind === 'quantity' &&
-            line.catalogId === lineToAdd.catalogId &&
-            line.sourceLocationId === lineToAdd.sourceLocationId &&
-            line.companyId === lineToAdd.companyId &&
-            line.isGift === lineToAdd.isGift,
-        );
-        if (existing) {
-          return {
-            ...state,
-            lines: state.lines.map((line) =>
-              line === existing
-                ? { ...line, quantity: existing.quantity + lineToAdd.quantity }
-                : line,
-            ),
-          };
-        }
-      }
-      return { ...state, lines: [...state.lines, action.line] };
+      return { ...state, lines: nextLines };
     }
     case 'updateLine':
       return {
@@ -128,13 +173,22 @@ export function saleDraftReducer(state: SaleDraft, action: SaleDraftAction): Sal
           if (line.lineId !== action.lineId) return line;
           const nextGift = action.patch.isGift ?? line.isGift;
           const nextPrice = nextGift ? 0 : (action.patch.unitPrice ?? line.unitPrice);
-          const nextQty = line.kind === 'serial'
-            ? 1
-            : (action.patch.quantity ?? line.quantity);
           if (line.kind === 'serial') {
             return { ...line, isGift: nextGift, unitPrice: nextPrice };
           }
-          return { ...line, isGift: nextGift, unitPrice: nextPrice, quantity: nextQty };
+          const requestedQty = action.patch.quantity ?? line.quantity;
+          if (line.kind === 'quantity' && action.patch.quantity !== undefined) {
+            const otherQueued =
+              getQueuedQuantityTotal(
+                state.lines,
+                line.catalogId,
+                line.sourceLocationId,
+                line.companyId,
+              ) - line.quantity;
+            const cappedQty = Math.min(requestedQty, Math.max(1, line.available - otherQueued));
+            return { ...line, isGift: nextGift, unitPrice: nextPrice, quantity: cappedQty };
+          }
+          return { ...line, isGift: nextGift, unitPrice: nextPrice, quantity: requestedQty };
         }),
       };
     case 'removeLine':

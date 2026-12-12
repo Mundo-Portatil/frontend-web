@@ -168,7 +168,12 @@ it('prefers entryDate returned by getBatchLabels for serialized units', async ()
   const user = await choose(true);
   await user.click(await screen.findByRole('checkbox', { name: /SN-A/ }));
   await user.click(screen.getByRole('button', { name: 'Vista previa' }));
-  await waitFor(() => expect(createLabelsPreviewPages).toHaveBeenCalledWith([expect.objectContaining({ ingressDate: '2026-12-01T08:00:00.000Z' })], expect.any(Object)));
+  await waitFor(() =>
+    expect(createLabelsPreviewPages).toHaveBeenCalledWith(
+      [expect.objectContaining({ ingressDate: '2026-12-01T08:00:00.000Z', companyName: 'Mundo Portátil S.A.C.' })],
+      expect.any(Object),
+    ),
+  );
 });
 
 it('does not require a format selection before requesting labels', async () => {

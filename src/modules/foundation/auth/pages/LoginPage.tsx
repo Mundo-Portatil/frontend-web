@@ -90,7 +90,7 @@ export function LoginPage() {
         <header className="mb-8 flex flex-col items-center text-center">
           <BrandLogo height={44} tone="brand" />
           <p className="mt-4 text-sm font-semibold tracking-tight text-slate-900">
-            Mundo Portátil
+            Mundo Portátiles
           </p>
           <h1 className="mt-6 text-xl font-semibold text-slate-900">Iniciar sesión</h1>
           <p className="mt-1.5 text-sm text-slate-500">

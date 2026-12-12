@@ -1,8 +1,43 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { buildLabelsPdf, createLabelsPreviewPages, printLabelSheets, createLabelsPdfBlob, downloadLabelsPdf, encodeLabelBarcode, openLabelsPdf } from './labelPdfService';
-const label = { barcodeValue: 'SN-1234', serialNumber: 'SN-1234', title: 'Acer Aspire', reference: 'A515', ingressDate: '2026-11-20T12:00:00.000Z', locationName: 'Central', purchasePrice: 9876 };
+import {
+  buildLabelsPdf,
+  createLabelsPdfBlob,
+  createLabelsPreviewPages,
+  downloadLabelsPdf,
+  encodeLabelBarcode,
+  formatCompanyInitials,
+  openLabelsPdf,
+  printLabelSheets,
+} from './labelPdfService';
+
+const label = {
+  barcodeValue: 'SN-1234',
+  serialNumber: 'SN-1234',
+  title: 'Acer Aspire',
+  reference: 'A515',
+  ingressDate: '2026-11-20T12:00:00.000Z',
+  locationName: 'Central',
+  purchasePrice: 9876,
+};
 const size = { widthMm: 90, heightMm: 29 };
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+it('extracts billing company initials ignoring legal suffixes and connectors', () => {
+  expect(formatCompanyInitials('Importadora Tacna Tech S.A.C.')).toBe('ITT');
+  expect(formatCompanyInitials('New Technology')).toBe('NT');
+  expect(formatCompanyInitials('Mundo Portátil S.A.C.')).toBe('MP');
+  expect(formatCompanyInitials('Comercializadora de la Vega E.I.R.L.')).toBe('CV');
+  expect(formatCompanyInitials('Tecno')).toBe('TEC');
+  expect(formatCompanyInitials('HP S.R.L.')).toBe('HP');
+  expect(formatCompanyInitials('  ')).toBeNull();
+  expect(formatCompanyInitials(null)).toBeNull();
+  expect(formatCompanyInitials(undefined)).toBeNull();
+});
+
 it('encodes real Code 128 data and rejects unsupported identifiers or unconfirmed dimensions', () => {
   expect(encodeLabelBarcode('SN-1234')).toMatch(/^[01]+$/);
   expect(encodeLabelBarcode('SN-1234')).not.toBe(encodeLabelBarcode('SN-1235'));
@@ -11,34 +46,86 @@ it('encodes real Code 128 data and rejects unsupported identifiers or unconfirme
   expect(() => buildLabelsPdf([])).toThrow(/Selecciona/);
   expect(() => buildLabelsPdf([label], { widthMm: 93, heightMm: 30 })).toThrow(/90 × 29 mm/);
 });
-it('generates exactly one physical page per label, with no A4 grid or prices', () => {
-  const doc = buildLabelsPdf(Array.from({ length: 17 }, (_, i) => ({ ...label, barcodeValue: `SN-${i}`, serialNumber: `SN-${i}` })), size);
+
+it('generates exactly one physical page per label, with clean codes and no A4 grid or prices', () => {
+  const doc = buildLabelsPdf(
+    Array.from({ length: 17 }, (_, i) => ({
+      ...label,
+      barcodeValue: `SN-${i}`,
+      serialNumber: `SN-${i}`,
+      companyName: 'Importadora Tacna Tech S.A.C.',
+    })),
+    size,
+  );
   expect(doc.getNumberOfPages()).toBe(17);
   expect(doc.internal.pageSize.getWidth()).toBeCloseTo(90);
   expect(doc.internal.pageSize.getHeight()).toBeCloseTo(29);
   expect(new TextDecoder().decode(doc.output('arraybuffer'))).toMatch(/^%PDF-/);
   const content = (doc.internal as unknown as { pages: string[][] }).pages.flat().join('\n');
-  expect(content).toContain('(S/N: SN-0) Tj'); expect(content).toContain('(S/N: SN-16) Tj');
-  expect(content).toContain(' re'); expect(content).not.toContain('9876'); expect(content).not.toContain('Central');
+  expect(content).toContain('(SN-0) Tj');
+  expect(content).toContain('(SN-16) Tj');
+  expect(content).not.toContain('S/N:');
+  expect(content).not.toContain('SKU:');
+  expect(content).toContain('MUNDO PORT');
+  expect(content).toContain('| ITT');
+  expect(content).toContain(' re');
+  expect(content).not.toContain('9876');
+  expect(content).not.toContain('Central');
   expect(() => downloadLabelsPdf([], undefined, size)).toThrow(/Selecciona/);
 });
+
 it('keeps barcode module width and quiet zones instead of shrinking long identifiers', () => {
   expect(() => buildLabelsPdf([{ ...label, barcodeValue: 'A'.repeat(90) }], size)).toThrow(/más ancho imprimible/);
   expect(() => buildLabelsPdf([label], { widthMm: 20, heightMm: 40 })).toThrow(/90 × 29 mm/);
   expect(() => buildLabelsPdf([{ ...label, title: 'Nombre '.repeat(40) }], size)).toThrow(/nombre/);
 });
-it('uses the same physical drawing in preview and PDF and escapes text', () => {
-  const sheets = createLabelsPreviewPages([{ ...label, title: '<Laptop> & portátil' }, label], size);
-  expect(sheets).toHaveLength(2);
-  expect(sheets[0]).toContain('width="90mm" height="29mm" viewBox="0 0 90 29"');
-  expect(sheets[0]).toContain('MUNDO PORTÁTIL'); expect(sheets[0]).toContain('20/11/2026'); expect(sheets[0]).toContain('S/N: SN-1234');
-  expect(sheets[0]).toMatch(/<text[^>]*text-anchor="end"[^>]*>20\/11\/2026<\/text>/);
-  expect(sheets[0]).toContain('&lt;Laptop&gt;'); expect(sheets[0]).not.toContain('<Laptop>');
-  expect(sheets[0]).not.toContain('9876');
-  expect(createLabelsPreviewPages([{ ...label, title: 'Acer Aspire A515' }], size)[0].match(/>A515</g)).not.toBeNull();
-  const blob = createLabelsPdfBlob([label], size); expect(blob.type).toBe('application/pdf');
-  const quantity = createLabelsPreviewPages([{ barcodeValue: 'MO-1', title: 'Mouse', ingressDate: '2026-11-19' }], size)[0];
-  expect(quantity).toContain('SKU: MO-1'); expect(quantity).not.toContain('S/N:');
+
+it('renders MUNDO PORTÁTILES with company initials or alone without trailing separator and clean code', () => {
+  const withCompany = createLabelsPreviewPages(
+    [{ ...label, title: '<Laptop> & portátil', companyName: 'Importadora Tacna Tech S.A.C.' }, label],
+    size,
+  );
+  expect(withCompany).toHaveLength(2);
+  expect(withCompany[0]).toContain('width="90mm" height="29mm" viewBox="0 0 90 29"');
+  expect(withCompany[0]).toContain('MUNDO PORTÁTILES | ITT');
+  expect(withCompany[0]).toContain('20/11/2026');
+  expect(withCompany[0]).toContain('>SN-1234</text>');
+  expect(withCompany[0]).not.toContain('S/N');
+  expect(withCompany[0]).not.toContain('SKU:');
+  expect(withCompany[0]).toMatch(/<text[^>]*text-anchor="end"[^>]*>20\/11\/2026<\/text>/);
+  expect(withCompany[0]).toContain('&lt;Laptop&gt;');
+  expect(withCompany[0]).not.toContain('<Laptop>');
+  expect(withCompany[0]).not.toContain('9876');
+
+  // When companyName is missing/empty, render only MUNDO PORTÁTILES without dangling separator
+  expect(withCompany[1]).toContain('>MUNDO PORTÁTILES</text>');
+  expect(withCompany[1]).not.toContain('MUNDO PORTÁTILES |');
+
+  const quantity = createLabelsPreviewPages(
+    [{ barcodeValue: 'MO-1', title: 'Mouse', ingressDate: '2026-11-19', companyName: 'Tecno' }],
+    size,
+  )[0];
+  expect(quantity).toContain('MUNDO PORTÁTILES | TEC');
+  expect(quantity).toContain('>MO-1</text>');
+  expect(quantity).not.toContain('SKU:');
+  expect(quantity).not.toContain('S/N:');
+
+  const blob = createLabelsPdfBlob([label], size);
+  expect(blob.type).toBe('application/pdf');
+
+  // Even a super long multi-word company name never collides with the date on the right
+  const longInitialsPreview = createLabelsPreviewPages(
+    [
+      {
+        ...label,
+        companyName:
+          'Alfa Beta Gamma Delta Epsilon Zeta Eta Theta Iota Kappa Lambda Mu Nu Xi Omicron Pi Rho Sigma Tau Upsilon',
+      },
+    ],
+    size,
+  )[0];
+  expect(longInitialsPreview).toContain('MUNDO PORTÁTILES |');
+  expect(longInitialsPreview).toContain('20/11/2026');
 });
 
 it('keeps header date and barcode footer inside the fixed 29 mm height', () => {
@@ -46,7 +133,7 @@ it('keeps header date and barcode footer inside the fixed 29 mm height', () => {
   const dividerY = Number(svg.match(/M 3 ([\d.]+) H/)?.[1]);
   const brandY = Number(svg.match(/<text[^>]*text-anchor="middle"[^>]*>Lenovo<\/text>/)?.[0].match(/y="([\d.]+)"/)?.[1]);
   const barcode = svg.match(/<rect x="[\d.]+" y="([\d.]+)" width="[\d.]+" height="([\d.]+)" fill="#000"\/>/);
-  const footerY = Number(svg.match(/<text[^>]*y="([\d.]+)"[^>]*>S\/N: SN-1234<\/text>/)?.[1]);
+  const footerY = Number(svg.match(/<text[^>]*y="([\d.]+)"[^>]*>SN-1234<\/text>/)?.[1]);
   expect(brandY).toBeGreaterThan(dividerY);
   expect(barcode).not.toBeNull();
   expect(footerY - (Number(barcode?.[1]) + Number(barcode?.[2]))).toBeGreaterThan(1.7);
@@ -59,7 +146,7 @@ it('requires a real ingress date and formats it as DD/MM/YYYY', () => {
   expect(() => createLabelsPreviewPages([{ ...label, ingressDate: '2026-02-30' }], size)).toThrow(/formato no válido/);
 });
 
-it('fits the three reported MP codes on the 90.3 × 29 mm label', () => {
+it('fits the three reported MP codes on the 90 × 29 mm label', () => {
   const values = ['MP-20261120-AD04D9', 'MP-20261120-FC8BE3', 'MP-20261120-7D47FF'];
   for (const value of values) {
     const realLabel = { ...label, barcodeValue: value, serialNumber: value };
@@ -68,7 +155,9 @@ it('fits the three reported MP codes on the 90.3 × 29 mm label', () => {
     expect(pdf.internal.pageSize.getWidth()).toBeCloseTo(90);
     expect(pdf.internal.pageSize.getHeight()).toBeCloseTo(29);
     const preview = createLabelsPreviewPages([realLabel], { widthMm: 90, heightMm: 29 })[0];
-    expect(preview).toContain('20/11/2026'); expect(preview).toContain(`S/N: ${value}`);
+    expect(preview).toContain('20/11/2026');
+    expect(preview).toContain(`>${value}</text>`);
+    expect(preview).not.toContain('S/N');
   }
 });
 
@@ -82,49 +171,123 @@ it('keeps long product text and reports genuinely oversized barcode values', () 
     ingressDate: '2026-11-20',
   };
   const preview = createLabelsPreviewPages([longLabel], { widthMm: 90, heightMm: 29 })[0];
-  expect(preview).toContain('Lenovo ThinkPad'); expect(preview).toContain('Business Edition');
-  expect(preview).toContain('21KC0044US-CTO-6G'); expect(preview).toContain(`S/N: ${value}`);
-  expect(() => buildLabelsPdf([{ ...longLabel, barcodeValue: 'MP-' + 'A'.repeat(90), serialNumber: 'MP-' + 'A'.repeat(90) }], size)).toThrow(/más ancho imprimible/);
+  expect(preview).toContain('Lenovo ThinkPad');
+  expect(preview).toContain('Business Edition');
+  expect(preview).toContain('21KC0044US-CTO-6G');
+  expect(preview).toContain(`>${value}</text>`);
+  expect(() =>
+    buildLabelsPdf([{ ...longLabel, barcodeValue: 'MP-' + 'A'.repeat(90), serialNumber: 'MP-' + 'A'.repeat(90) }], size),
+  ).toThrow(/más ancho imprimible/);
 });
+
 it('preserves landscape media dimensions across multiple pages', () => {
   const doc = buildLabelsPdf([label, label], size);
-  expect(doc.getNumberOfPages()).toBe(2); expect(doc.internal.pageSize.getWidth()).toBeCloseTo(90); expect(doc.internal.pageSize.getHeight()).toBeCloseTo(29);
+  expect(doc.getNumberOfPages()).toBe(2);
+  expect(doc.internal.pageSize.getWidth()).toBeCloseTo(90);
+  expect(doc.internal.pageSize.getHeight()).toBeCloseTo(29);
 });
+
 it('opens a generated PDF and reports popup blocking', () => {
   vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:labels'), revokeObjectURL: vi.fn() });
   const open = vi.spyOn(window, 'open').mockReturnValue(null);
-  expect(() => openLabelsPdf([label], size)).toThrow(/bloqueó/); expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:labels');
-  open.mockReturnValue({ opener: window } as Window); vi.spyOn(window, 'setTimeout').mockReturnValue(1);
-  openLabelsPdf([label], size); expect(open).toHaveBeenCalledWith('blob:labels', '_blank');
+  expect(() => openLabelsPdf([label], size)).toThrow(/bloqueó/);
+  expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:labels');
+  open.mockReturnValue({ opener: window } as Window);
+  vi.spyOn(window, 'setTimeout').mockReturnValue(1);
+  openLabelsPdf([label], size);
+  expect(open).toHaveBeenCalledWith('blob:labels', '_blank');
 });
+
 it('prints preview pages at exact label dimensions after images load', async () => {
   let onLoad!: () => void;
-  const opened = { opener: window, closed: false, focus: vi.fn(), print: vi.fn(), addEventListener: vi.fn((_type: string, callback: () => void) => { onLoad = callback; }), document: { open: vi.fn(), write: vi.fn(), close: vi.fn(), getElementById: vi.fn(() => null), images: [{ complete: true, naturalWidth: 200 }], body: { textContent: '' } } };
+  const opened = {
+    opener: window,
+    closed: false,
+    focus: vi.fn(),
+    print: vi.fn(),
+    addEventListener: vi.fn((_type: string, callback: () => void) => {
+      onLoad = callback;
+    }),
+    document: {
+      open: vi.fn(),
+      write: vi.fn(),
+      close: vi.fn(),
+      getElementById: vi.fn(() => null),
+      images: [{ complete: true, naturalWidth: 200 }],
+      body: { textContent: '' },
+    },
+  };
   vi.spyOn(window, 'open').mockReturnValue(opened as unknown as Window);
-  const sheets = createLabelsPreviewPages([label, label], size); printLabelSheets(sheets);
+  const sheets = createLabelsPreviewPages([label, label], size);
+  printLabelSheets(sheets);
   expect(opened.document.write).toHaveBeenCalledWith(expect.stringContaining('@page{size:90mm 29mm;margin:0}'));
   expect(opened.document.write).toHaveBeenCalledWith(expect.stringContaining(encodeURIComponent(sheets[0])));
-  expect(opened.print).not.toHaveBeenCalled(); onLoad(); await vi.waitFor(() => expect(opened.print).toHaveBeenCalledOnce()); expect(opened.opener).toBeNull();
+  expect(opened.print).not.toHaveBeenCalled();
+  onLoad();
+  await vi.waitFor(() => expect(opened.print).toHaveBeenCalledOnce());
+  expect(opened.opener).toBeNull();
 });
+
 it('reports blocked printing and prevents printing failed images', async () => {
   const open = vi.spyOn(window, 'open').mockReturnValue(null);
-  expect(() => printLabelSheets(createLabelsPreviewPages([label], size))).toThrow(/bloqueó/); expect(() => printLabelSheets([])).toThrow(/Selecciona/);
+  expect(() => printLabelSheets(createLabelsPreviewPages([label], size))).toThrow(/bloqueó/);
+  expect(() => printLabelSheets([])).toThrow(/Selecciona/);
   let onLoad!: () => void;
-  const opened = { opener: window, closed: false, focus: vi.fn(), print: vi.fn(), addEventListener: vi.fn((_type: string, callback: () => void) => { onLoad = callback; }), document: { open: vi.fn(), write: vi.fn(), close: vi.fn(), getElementById: vi.fn(() => null), images: [{ complete: true, naturalWidth: 0 }], body: { textContent: '' } } };
-  open.mockReturnValue(opened as unknown as Window); printLabelSheets(createLabelsPreviewPages([label], size)); onLoad();
-  await vi.waitFor(() => expect(opened.document.body.textContent).toContain('No se pudieron cargar')); expect(opened.print).not.toHaveBeenCalled();
+  const opened = {
+    opener: window,
+    closed: false,
+    focus: vi.fn(),
+    print: vi.fn(),
+    addEventListener: vi.fn((_type: string, callback: () => void) => {
+      onLoad = callback;
+    }),
+    document: {
+      open: vi.fn(),
+      write: vi.fn(),
+      close: vi.fn(),
+      getElementById: vi.fn(() => null),
+      images: [{ complete: true, naturalWidth: 0 }],
+      body: { textContent: '' },
+    },
+  };
+  open.mockReturnValue(opened as unknown as Window);
+  printLabelSheets(createLabelsPreviewPages([label], size));
+  onLoad();
+  await vi.waitFor(() => expect(opened.document.body.textContent).toContain('No se pudieron cargar'));
+  expect(opened.print).not.toHaveBeenCalled();
 });
 
 it.each([false, true])('keeps manual printing available when automatic printing throws=%s', async (throws) => {
   let onLoad!: () => void;
-  const button = document.createElement('button'); button.disabled = true;
-  const opened = { opener: window, closed: false, focus: vi.fn(), print: vi.fn(), addEventListener: vi.fn((_event: string, callback: () => void) => { onLoad = callback; }), document: { open: vi.fn(), write: vi.fn(), close: vi.fn(), getElementById: vi.fn(() => button), images: [{ complete: true, naturalWidth: 200 }], body: { textContent: '' } } };
+  const button = document.createElement('button');
+  button.disabled = true;
+  const opened = {
+    opener: window,
+    closed: false,
+    focus: vi.fn(),
+    print: vi.fn(),
+    addEventListener: vi.fn((_event: string, callback: () => void) => {
+      onLoad = callback;
+    }),
+    document: {
+      open: vi.fn(),
+      write: vi.fn(),
+      close: vi.fn(),
+      getElementById: vi.fn(() => button),
+      images: [{ complete: true, naturalWidth: 200 }],
+      body: { textContent: '' },
+    },
+  };
   vi.spyOn(window, 'open').mockReturnValue(opened as unknown as Window);
-  if (throws) opened.print.mockImplementationOnce(() => { throw new Error('Automatic print denied'); });
+  if (throws) opened.print.mockImplementationOnce(() => {
+    throw new Error('Automatic print denied');
+  });
   printLabelSheets(createLabelsPreviewPages([label], size));
-  expect(button.disabled).toBe(true); onLoad();
+  expect(button.disabled).toBe(true);
+  onLoad();
   await vi.waitFor(() => expect(button.disabled).toBe(false));
-  expect(opened.print).toHaveBeenCalledTimes(1); button.click();
+  expect(opened.print).toHaveBeenCalledTimes(1);
+  button.click();
   expect(opened.print).toHaveBeenCalledTimes(2);
   expect(opened.document.body.textContent).toBe('');
   expect(opened.document.write).toHaveBeenCalledWith(expect.stringContaining('@media print{#print-labels{display:none}'));

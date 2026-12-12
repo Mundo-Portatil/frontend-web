@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { saveAccessToken } from '../../../config/authToken';
 import { useAuthStore } from '../../../stores/authStore';
@@ -9,6 +9,7 @@ import { listCompanies } from '../../foundation/companies/services/companyServic
 import { listActiveLocations } from '../../foundation/locations/services/locationService';
 import { listUsers } from '../../foundation/users/services/userService';
 import { getAvailableSerials, listQuantityStock, lookupHardware, scanHardware } from '../../inventory';
+import { listGiftKits } from '../services/giftKitService';
 import { createSale } from '../services/salesService';
 import { SaleCreatePage } from './SaleCreatePage';
 
@@ -16,6 +17,7 @@ vi.mock('../../foundation/locations/services/locationService', () => ({ listActi
 vi.mock('../../foundation/companies/services/companyService', () => ({ listCompanies: vi.fn() }));
 vi.mock('../../foundation/users/services/userService', () => ({ listUsers: vi.fn() }));
 vi.mock('../services/salesService', () => ({ createSale: vi.fn() }));
+vi.mock('../services/giftKitService', () => ({ listGiftKits: vi.fn() }));
 vi.mock('../../inventory', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../inventory')>();
   return {
@@ -57,7 +59,18 @@ beforeEach(() => {
   vi.mocked(scanHardware).mockRejectedValue(new Error('not used'));
   vi.mocked(getAvailableSerials).mockResolvedValue([]);
   vi.mocked(listQuantityStock).mockResolvedValue({ items: [], total: 0, page: 1, limit: 100 });
+  vi.mocked(listGiftKits).mockResolvedValue([]);
 });
+
+function SaleDetailStub() {
+  const location = useLocation();
+  const state = location.state as { justCreated?: boolean } | null;
+  return (
+    <div data-testid="sale-detail-redirect">
+      Detalle de venta {state?.justCreated ? 'recién emitida' : 'existente'}
+    </div>
+  );
+}
 
 describe('SaleCreatePage', () => {
   it.each(['ADMIN', 'VENDEDOR', 'TECNICO'] as const)('blocks %s from registering sales', (role) => {
@@ -111,7 +124,14 @@ describe('SaleCreatePage', () => {
     });
 
     const user = userEvent.setup();
-    render(<MemoryRouter><SaleCreatePage /></MemoryRouter>);
+    render(
+      <MemoryRouter initialEntries={['/sales/new']}>
+        <Routes>
+          <Route path="/sales/new" element={<SaleCreatePage />} />
+          <Route path="/sales/:id" element={<SaleDetailStub />} />
+        </Routes>
+      </MemoryRouter>,
+    );
 
     await screen.findByLabelText('Nombre o razón social *');
     await user.type(screen.getByLabelText('Nombre o razón social *'), 'Juan Pérez');
@@ -139,6 +159,189 @@ describe('SaleCreatePage', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Emitir comprobante' }));
 
     await waitFor(() => expect(createSale).toHaveBeenCalledTimes(1));
-    expect(await screen.findByText('B001-00000001')).toBeInTheDocument();
+    expect(await screen.findByTestId('sale-detail-redirect')).toHaveTextContent('Detalle de venta recién emitida');
+  });
+
+  it('shows validation error near the action button and scrolls into view on Revisar comprobante', async () => {
+    const scrollIntoViewMock = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoViewMock;
+
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/sales/new']}>
+        <Routes>
+          <Route path="/sales/new" element={<SaleCreatePage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByLabelText('Nombre o razón social *');
+    await user.click(screen.getByRole('button', { name: 'Revisar comprobante' }));
+
+    const alerts = await screen.findAllByRole('alert');
+    expect(alerts.length).toBeGreaterThanOrEqual(2);
+    expect(alerts.some((el) => /Ingresa el nombre o razón social del cliente/.test(el.textContent ?? ''))).toBe(true);
+    expect(scrollIntoViewMock).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' });
+    expect(screen.getByLabelText('Nombre o razón social *')).toHaveFocus();
+  });
+
+  it('expands an active gift kit (quantity + serialized x2) into isGift=true lines and submits sale', async () => {
+    vi.mocked(listGiftKits).mockResolvedValue([
+      {
+        id: 'kit-1',
+        name: 'Kit Regalo Doble',
+        description: 'Mouse + 2 mochilas serializadas',
+        active: true,
+        createdAt: '',
+        updatedAt: '',
+        items: [
+          {
+            id: 'ki-1',
+            catalogId: 'cat-mouse',
+            sku: 'LOG-M170',
+            brand: 'Logitech',
+            model: 'M170',
+            categoryName: 'MOUSE',
+            isSerialized: false,
+            catalogActive: true,
+            quantity: 1,
+          },
+          {
+            id: 'ki-2',
+            catalogId: 'cat-mochila',
+            sku: 'MOC-156',
+            brand: 'Targus',
+            model: 'Backpack',
+            categoryName: 'MOCHILA',
+            isSerialized: true,
+            catalogActive: true,
+            quantity: 2,
+          },
+        ],
+      },
+    ]);
+    vi.mocked(listQuantityStock).mockResolvedValue({
+      items: [
+        {
+          id: 'qs-1',
+          catalogId: 'cat-mouse',
+          locationId: 'loc-central',
+          locationName: warehouse.name,
+          companyId: 'comp-1',
+          companyName: company.name,
+          companyRuc: company.ruc,
+          quantity: 5,
+          purchasePrice: 15,
+          updatedAt: '',
+        },
+      ],
+      total: 1,
+      page: 1,
+      limit: 100,
+    });
+    vi.mocked(getAvailableSerials).mockResolvedValue([
+      {
+        id: 'hw-g1',
+        serialNumber: 'GIFT-SN-1',
+        catalogId: 'cat-mochila',
+        locationId: 'loc-central',
+        companyId: 'comp-1',
+        companyName: company.name,
+        purchasePrice: 50,
+        createdAt: '',
+      },
+      {
+        id: 'hw-g2',
+        serialNumber: 'GIFT-SN-2',
+        catalogId: 'cat-mochila',
+        locationId: 'loc-central',
+        companyId: 'comp-1',
+        companyName: company.name,
+        purchasePrice: 50,
+        createdAt: '',
+      },
+    ]);
+    vi.mocked(createSale).mockResolvedValue({
+      id: 'sale-kit-1',
+      receiptType: 'BOLETA',
+      series: 'B001',
+      correlative: 2,
+      receiptNumber: 'B001-00000002',
+      companyId: 'comp-1',
+      companyName: company.name,
+      companyRuc: company.ruc,
+      locationId: 'loc-central',
+      locationName: warehouse.name,
+      sellerUserId: seller.id,
+      sellerName: seller.name,
+      registeredByUserId: seller.id,
+      registeredByName: seller.name,
+      customerDocType: 'SIN_DOC',
+      customerDocNumber: null,
+      customerName: 'María López',
+      customerAddress: null,
+      paymentCondition: 'CONTADO',
+      observation: null,
+      taxableAmount: 2118.64,
+      igvAmount: 381.36,
+      totalAmount: 2500,
+      paymentMethod: 'EFECTIVO',
+      paymentBreakdown: null,
+      status: 'EMITIDA',
+      sunatStatus: 'PENDIENTE_ENVIO',
+      sunatHash: null,
+      originalSaleId: null,
+      voidReason: null,
+      voidedAt: null,
+      voidedByUserId: null,
+      itemsCount: 4,
+      createdAt: '',
+      updatedAt: '',
+      items: [
+        { id: 'i1', sourceLocationId: 'loc-central', sourceLocationName: warehouse.name, itemId: 'hw-1', quantityStockId: null, catalogId: 'cat-1', descriptionSnapshot: 'Lenovo LOQ', serialNumberSnapshot: 'SN-100', unitMeasure: 'UND', quantity: 1, unitPrice: 2500, subtotal: 2500, isGift: false, isThirdPartyPass: false, passOriginStore: null, passBrand: null, passModel: null, passAgreedCost: null, passPaid: false, passPaidAt: null, passPaidNotes: null },
+        { id: 'i2', sourceLocationId: 'loc-central', sourceLocationName: warehouse.name, itemId: null, quantityStockId: 'qs-1', catalogId: 'cat-mouse', descriptionSnapshot: 'Logitech M170', serialNumberSnapshot: null, unitMeasure: 'UND', quantity: 1, unitPrice: 0, subtotal: 0, isGift: true, isThirdPartyPass: false, passOriginStore: null, passBrand: null, passModel: null, passAgreedCost: null, passPaid: false, passPaidAt: null, passPaidNotes: null },
+        { id: 'i3', sourceLocationId: 'loc-central', sourceLocationName: warehouse.name, itemId: 'hw-g1', quantityStockId: null, catalogId: 'cat-mochila', descriptionSnapshot: 'Targus Backpack', serialNumberSnapshot: 'GIFT-SN-1', unitMeasure: 'UND', quantity: 1, unitPrice: 0, subtotal: 0, isGift: true, isThirdPartyPass: false, passOriginStore: null, passBrand: null, passModel: null, passAgreedCost: null, passPaid: false, passPaidAt: null, passPaidNotes: null },
+        { id: 'i4', sourceLocationId: 'loc-central', sourceLocationName: warehouse.name, itemId: 'hw-g2', quantityStockId: null, catalogId: 'cat-mochila', descriptionSnapshot: 'Targus Backpack', serialNumberSnapshot: 'GIFT-SN-2', unitMeasure: 'UND', quantity: 1, unitPrice: 0, subtotal: 0, isGift: true, isThirdPartyPass: false, passOriginStore: null, passBrand: null, passModel: null, passAgreedCost: null, passPaid: false, passPaidAt: null, passPaidNotes: null },
+      ],
+    });
+
+    const user = userEvent.setup();
+    render(<MemoryRouter><SaleCreatePage /></MemoryRouter>);
+
+    await screen.findByLabelText('Nombre o razón social *');
+    await user.type(screen.getByLabelText('Nombre o razón social *'), 'María López');
+
+    await user.type(screen.getByLabelText('Serie o código'), 'SN-100');
+    await user.click(screen.getByRole('button', { name: 'Agregar' }));
+    await screen.findByText('Lenovo LOQ');
+    await user.clear(screen.getByLabelText('Precio venta (S/) de Lenovo LOQ'));
+    await user.type(screen.getByLabelText('Precio venta (S/) de Lenovo LOQ'), '2500');
+
+    await user.click(screen.getByRole('tab', { name: 'Agregar Kit de Regalo' }));
+    const kitSection = screen.getByRole('region', { name: 'Agregar kit de regalo' });
+    await user.selectOptions(within(kitSection).getByLabelText('Kit de regalo *'), 'kit-1');
+    await waitFor(() =>
+      expect(within(kitSection).getByRole('button', { name: 'Agregar kit como regalo' })).toBeEnabled(),
+    );
+    await user.click(within(kitSection).getByRole('button', { name: 'Agregar kit como regalo' }));
+
+    expect(await screen.findByText('Logitech M170')).toBeInTheDocument();
+    expect(screen.getByText(/GIFT-SN-1/)).toBeInTheDocument();
+    expect(screen.getByText(/GIFT-SN-2/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Revisar comprobante' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Emitir comprobante' }));
+
+    await waitFor(() => expect(createSale).toHaveBeenCalledTimes(1));
+    expect(createSale).toHaveBeenCalledWith(
+      expect.objectContaining({
+        items: expect.arrayContaining([
+          expect.objectContaining({ catalogId: 'cat-mouse', quantity: 1, unitPrice: 0, isGift: true }),
+          expect.objectContaining({ hardwareItemId: 'hw-g1', quantity: 1, unitPrice: 0, isGift: true }),
+          expect.objectContaining({ hardwareItemId: 'hw-g2', quantity: 1, unitPrice: 0, isGift: true }),
+        ]),
+      }),
+    );
   });
 });

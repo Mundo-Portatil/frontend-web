@@ -1,21 +1,31 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { ErrorState } from '../../../components/feedback/ErrorState';
 import { LoadingState } from '../../../components/feedback/LoadingState';
+import { Can } from '../../../components/guards/Can';
 import { Notification } from '../../../components/notifications/Notification';
 import { StatusIndicator } from '../../../components/status/StatusIndicator';
 import { ROUTES } from '../../../router/routes';
 import { asAppError, type AppError } from '../../../services/api/errors';
-import { SECONDARY_BUTTON_CLASS } from '../../../utils/formStyles';
+import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../../../utils/formStyles';
 import { formatDate } from '../../../utils/formatDate';
 import { SaleReceiptView } from '../components/SaleReceiptView';
 import type { ReceiptResponse, SaleDetail } from '../models';
+import { SALES_REGISTER_ROLES } from '../permissions';
 import { getSaleDetail, getSaleReceipt } from '../services/salesService';
+
+const SUNAT_STATUS_LABELS: Record<string, string> = {
+  PENDIENTE_ENVIO: 'Pendiente de envío',
+  ACEPTADO_SIMULADO: 'Validado',
+  NO_APLICA: 'No aplica',
+};
 
 export function SaleDetailPage() {
   const { id = '' } = useParams();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
   const companyId = searchParams.get('companyId') || undefined;
+  const justCreated = Boolean((location.state as { justCreated?: boolean } | null)?.justCreated);
 
   const [detail, setDetail] = useState<SaleDetail | null>(null);
   const [receipt, setReceipt] = useState<ReceiptResponse | null>(null);
@@ -52,10 +62,23 @@ export function SaleDetailPage() {
       <header className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div>
           <h1 className="text-xl font-bold text-slate-900">Detalle de venta</h1>
-          <p className="text-sm text-slate-600">Información operativa y comprobante térmico SUNAT-ready.</p>
+          <p className="text-sm text-slate-600">Información de la venta y comprobante para imprimir.</p>
         </div>
-        <Link to={ROUTES.sales} className={SECONDARY_BUTTON_CLASS}>Volver a ventas</Link>
+        <div className="flex flex-wrap gap-2">
+          <Can roles={SALES_REGISTER_ROLES}>
+            <Link to={ROUTES.salesNew} className={PRIMARY_BUTTON_CLASS}>Nueva venta</Link>
+          </Can>
+          <Link to={ROUTES.sales} className={SECONDARY_BUTTON_CLASS}>Volver a ventas</Link>
+        </div>
       </header>
+
+      {justCreated && detail && (
+        <div className="print:hidden">
+          <Notification kind="success">
+            Comprobante <strong>{detail.receiptNumber}</strong> emitido correctamente.
+          </Notification>
+        </div>
+      )}
 
       {error ? (
         <ErrorState
@@ -86,7 +109,7 @@ export function SaleDetailPage() {
                 <div><dt className="text-slate-500">Sede</dt><dd className="font-medium text-slate-900">{detail.locationName}</dd></div>
                 <div><dt className="text-slate-500">Vendedor</dt><dd className="text-slate-900">{detail.sellerName}</dd></div>
                 <div><dt className="text-slate-500">Registrado por</dt><dd className="text-slate-900">{detail.registeredByName}</dd></div>
-                <div><dt className="text-slate-500">Estado SUNAT</dt><dd className="text-slate-900">{detail.sunatStatus}</dd></div>
+                <div><dt className="text-slate-500">Estado SUNAT</dt><dd className="text-slate-900">{SUNAT_STATUS_LABELS[detail.sunatStatus] ?? detail.sunatStatus}</dd></div>
                 <div><dt className="text-slate-500">Fecha</dt><dd className="text-slate-900">{formatDate(detail.createdAt)}</dd></div>
               </dl>
 

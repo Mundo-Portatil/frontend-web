@@ -15,8 +15,8 @@ export function useCreateSale() {
   const locked = useRef(false);
   const session = useRef({ token: getAccessToken(), id: useAuthStore.getState().user?.id });
 
-  async function submit(draft: SaleDraft) {
-    if (locked.current) return;
+  async function submit(draft: SaleDraft): Promise<SaleDetail | null> {
+    if (locked.current) return null;
     const auth = useAuthStore.getState();
     if (
       auth.status !== 'authenticated' ||
@@ -27,7 +27,7 @@ export function useCreateSale() {
       !session.current.token
     ) {
       setError('No cuentas con permisos vigentes o la sesión cambió.');
-      return;
+      return null;
     }
 
     let input;
@@ -35,7 +35,7 @@ export function useCreateSale() {
       input = toCreateSaleInput(draft);
     } catch (cause) {
       setError((cause as Error).message);
-      return;
+      return null;
     }
 
     locked.current = true;
@@ -46,15 +46,16 @@ export function useCreateSale() {
       if (useAuthStore.getState().user?.id !== session.current.id) {
         setError('La sesión cambió durante el envío. Revisa el historial antes de reintentar.');
         setPhase('unknown');
-        return;
+        return null;
       }
       if (!matchesSaleResponse(result, input)) {
         setError('La respuesta del servidor no coincide con el comprobante enviado. Revisa el historial antes de reintentar.');
         setPhase('unknown');
-        return;
+        return null;
       }
       setSale(result);
       setPhase('completed');
+      return result;
     } catch (cause) {
       const failure = asAppError(cause);
       if (failure.status !== undefined && failure.status >= 400 && failure.status < 500) {
@@ -65,6 +66,7 @@ export function useCreateSale() {
         setError(`No se pudo confirmar si la venta se emitió (${failure.message}). Revisa el historial antes de reintentar.`);
         setPhase('unknown');
       }
+      return null;
     }
   }
 

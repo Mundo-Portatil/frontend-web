@@ -384,5 +384,17 @@ it.each([ADMIN, VENDEDOR, TECNICO])('blocks $role from opening /sales/new while 
 it('allows ENCARGADO_ALMACEN to open /sales/new and /sales/passes', async () => {
   useAuthStore.setState({ status: 'authenticated', user: { ...ADMIN, role: 'ENCARGADO_ALMACEN' } });
   renderAt('/sales/new');
-  expect(await screen.findByRole('heading', { name: 'Registrar venta (POS)' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Registrar venta' })).toBeInTheDocument();
+});
+
+it.each([VENDEDOR, TECNICO])('blocks $role from /sales/kits', async (sessionUser) => {
+  useAuthStore.setState({ status: 'authenticated', user: sessionUser });
+  renderAt('/sales/kits');
+  expect(await screen.findByRole('heading', { name: 'Acceso denegado' })).toBeInTheDocument();
+});
+
+it.each([ADMIN, { ...ADMIN, role: 'ENCARGADO_ALMACEN' as const }])('allows $role to open /sales/kits', async (sessionUser) => {
+  useAuthStore.setState({ status: 'authenticated', user: sessionUser });
+  renderAt('/sales/kits');
+  expect(await screen.findByRole('heading', { name: 'Kits de regalo' })).toBeInTheDocument();
 });

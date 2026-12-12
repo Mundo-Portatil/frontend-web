@@ -135,6 +135,13 @@ export const NAV_ITEMS: readonly NavItem[] = [
         activePaths: [ROUTES.salesNew],
       },
       {
+        id: 'sales-kits',
+        label: 'Kits de regalo',
+        to: ROUTES.salesKits,
+        roles: ['ADMIN', 'ENCARGADO_ALMACEN'],
+        activePaths: [ROUTES.salesKits],
+      },
+      {
         id: 'sales-history',
         label: 'Historial de ventas',
         to: ROUTES.sales,

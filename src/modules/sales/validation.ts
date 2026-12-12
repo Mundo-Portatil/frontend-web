@@ -90,6 +90,19 @@ export function validateSaleDraft(draft: SaleDraft): string | null {
     }
   }
 
+  const accumulatedQty = new Map<string, { label: string; sum: number; available: number }>();
+  for (const line of draft.lines) {
+    if (line.kind !== 'quantity') continue;
+    const key = `${line.catalogId}:${line.sourceLocationId}:${line.companyId}`;
+    const current = accumulatedQty.get(key);
+    const nextSum = (current?.sum ?? 0) + line.quantity;
+    const minAvailable = current ? Math.min(current.available, line.available) : line.available;
+    accumulatedQty.set(key, { label: line.label, sum: nextSum, available: minAvailable });
+    if (nextSum > minAvailable) {
+      return `La cantidad total acumulada para ${line.label} (${nextSum}) excede el stock disponible (${minAvailable}).`;
+    }
+  }
+
   const total = calculateDraftTotal(draft);
   if (draft.paymentMethod === 'MIXTO') {
     if (!draft.paymentBreakdown.length) {

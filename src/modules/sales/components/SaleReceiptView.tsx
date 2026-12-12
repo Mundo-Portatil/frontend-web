@@ -32,10 +32,9 @@ export function SaleReceiptView({ receipt }: { receipt: ReceiptResponse }) {
         {receipt.customer.address && (
           <p><span className="text-slate-500">Dirección:</span> {receipt.customer.address}</p>
         )}
-        <p><span className="text-slate-500">Condición:</span> {receipt.paymentCondition} · <span className="text-slate-500">Vendedor:</span> {receipt.sellerName}</p>
-        {receipt.observation && (
-          <p><span className="text-slate-500">Obs.:</span> {receipt.observation}</p>
-        )}
+        <p><span className="text-slate-500">Condición:</span> {receipt.paymentCondition}</p>
+        <p><span className="text-slate-500">Vendedor:</span> {receipt.sellerName}</p>
+        <p><span className="text-slate-500">OBSERVACIÓN:</span> {receipt.observation?.trim() || '—'}</p>
       </section>
 
       <table className="w-full border-collapse text-left text-[11px]">

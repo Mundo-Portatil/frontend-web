@@ -19,7 +19,7 @@ interface StockCompanyOption {
 
 const STATUS: Record<ItemStatus, string> = { EN_STOCK: 'Disponible', VENDIDO: 'Vendido', EN_GARANTIA: 'En garantía', DE_BAJA: 'De baja' };
 class LabelSelectionError extends Error {}
-type LabelData = { barcodeValue: string; title: string; specsSummary?: string; locationName?: string; ingressDate?: string | null; hardwareItemId?: string; entryDate?: string };
+type LabelData = { barcodeValue: string; title: string; specsSummary?: string; locationName?: string; ingressDate?: string | null; hardwareItemId?: string; entryDate?: string; companyName?: string | null };
 type SelectedUnit = { serialNumber: string; createdAt: string };
 const LABEL_SIZE = { widthMm: 90, heightMm: 29 } as const;
 
@@ -148,6 +148,7 @@ function LabelSelection({ model, locationId, locationName }: { model: CatalogIte
       const title = model.brand.trim() || 'Producto';
       const printable = data.map((label) => ({
         ...label,
+        companyName: label.companyName ?? null,
         ingressDate: label.entryDate ?? (model.isSerialized && 'hardwareItemId' in label && label.hardwareItemId
           ? selected[label.hardwareItemId]?.createdAt
           : undefined),
