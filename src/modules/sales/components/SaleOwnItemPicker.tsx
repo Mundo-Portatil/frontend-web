@@ -203,9 +203,19 @@ export function SaleOwnItemPicker({
       </div>
 
       <div className="space-y-3 border-t border-slate-100 pt-3">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-          <h3 className="text-sm font-semibold text-slate-800">Por cantidad / accesorios</h3>
-          <label className="min-w-48">
+        <h3 className="text-sm font-semibold text-slate-800">Por cantidad / accesorios</h3>
+        <div className="grid gap-3 sm:grid-cols-12 sm:items-start">
+          <div className="sm:col-span-7">
+            <CatalogProductPicker
+              id="sale-qty-catalog"
+              serialized={false}
+              activeOnly={false}
+              label="Buscar producto"
+              onChange={() => { setQtyCatalog(null); setQtyCompanyId(''); }}
+              onSelect={(item) => { setQtyCatalog(item); setQtyCompanyId(''); }}
+            />
+          </div>
+          <label className="sm:col-span-5">
             <span className={LABEL_CLASS}>Retirar stock desde</span>
             <select
               className={TEXT_INPUT_CLASS}
@@ -224,15 +234,6 @@ export function SaleOwnItemPicker({
             </select>
           </label>
         </div>
-
-        <CatalogProductPicker
-          id="sale-qty-catalog"
-          serialized={false}
-          activeOnly={false}
-          label="Buscar producto"
-          onChange={() => { setQtyCatalog(null); setQtyCompanyId(''); }}
-          onSelect={(item) => { setQtyCatalog(item); setQtyCompanyId(''); }}
-        />
         {qtyCatalog && (
           <div className="grid gap-3 sm:grid-cols-12 sm:items-end">
             <label className="sm:col-span-6">

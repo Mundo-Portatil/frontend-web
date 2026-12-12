@@ -124,7 +124,7 @@ function SalePosWorkspace() {
       {(validationError || creator.error || creator.phase === 'unknown') && (
         <Notification kind="error">
           {creator.phase === 'unknown'
-            ? 'No se pudo confirmar si la venta se emitió. Revisa el historial antes de reintentar.'
+            ? (creator.error || 'No se pudo confirmar si la venta se emitió. Revisa el historial antes de reintentar.')
             : (validationError || creator.error)}
         </Notification>
       )}

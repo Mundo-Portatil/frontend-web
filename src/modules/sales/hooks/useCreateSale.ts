@@ -43,11 +43,13 @@ export function useCreateSale() {
     setError('');
     try {
       const result = await createSale(input);
-      if (getAccessToken() !== session.current.token || useAuthStore.getState().user?.id !== session.current.id) {
+      if (useAuthStore.getState().user?.id !== session.current.id) {
+        setError('La sesión cambió durante el envío. Revisa el historial antes de reintentar.');
         setPhase('unknown');
         return;
       }
       if (!matchesSaleResponse(result, input)) {
+        setError('La respuesta del servidor no coincide con el comprobante enviado. Revisa el historial antes de reintentar.');
         setPhase('unknown');
         return;
       }
@@ -60,6 +62,7 @@ export function useCreateSale() {
         setPhase('rejected');
         setError(failure.message);
       } else {
+        setError(`No se pudo confirmar si la venta se emitió (${failure.message}). Revisa el historial antes de reintentar.`);
         setPhase('unknown');
       }
     }
