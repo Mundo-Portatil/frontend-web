@@ -23,11 +23,13 @@ export function encodeLabelBarcode(value: string): string {
 // Three 300 dpi dots per module; ten modules of quiet space on both sides.
 const MODULE_MM = 25.4 / 300 * 3;
 const QUIET_MODULES = 10;
-const MARGIN_MM = 2;
+const MARGIN_MM = 3;
 const PT_MM = 25.4 / 72;
-const PRINTER_MAX_PRINT_WIDTH_MM = 86.3;
-const MIN_PHYSICAL_EDGE_MARGIN_MM = 1;
-const MIN_BARCODE_HEIGHT_MM = 6;
+const PRINTER_MAX_PRINT_WIDTH_MM = 84;
+const MIN_PHYSICAL_EDGE_MARGIN_MM = 1.5;
+const MIN_BARCODE_HEIGHT_MM = 5.4;
+const DEFAULT_LABEL_WIDTH_MM = 90;
+const DEFAULT_LABEL_HEIGHT_MM = 29;
 export interface LabelPdfOptions { widthMm?: number; heightMm?: number }
 interface LabelText { text: string; x: number; y: number; size: number; bold: boolean; align: 'left' | 'center' | 'right' }
 interface LabelDrawing { width: number; height: number; dividerY: number; texts: LabelText[]; barcodeY: number; barcodeHeight: number; bars: { x: number; width: number }[] }
@@ -61,10 +63,13 @@ function fitTextLines(
 }
 
 /** One drawing per physical label, shared by SVG preview, PDF and printing. */
-function planLabelSheets(labels: readonly PrintableBarcodeLabel[], options: LabelPdfOptions): LabelDrawing[] {
+function planLabelSheets(labels: readonly PrintableBarcodeLabel[], options: LabelPdfOptions = {}): LabelDrawing[] {
   if (!labels.length) throw new Error('Selecciona al menos una etiqueta.');
-  const { widthMm: width, heightMm: height } = options;
-  if (width !== 90.3 || height !== 29) throw new Error('La etiqueta debe medir 90,3 × 29 mm.');
+  const width = options.widthMm ?? DEFAULT_LABEL_WIDTH_MM;
+  const height = options.heightMm ?? DEFAULT_LABEL_HEIGHT_MM;
+  if (width !== DEFAULT_LABEL_WIDTH_MM || height !== DEFAULT_LABEL_HEIGHT_MM) {
+    throw new Error('La etiqueta debe medir 90 × 29 mm.');
+  }
   const measure = new jsPDF({ unit: 'mm' });
   return labels.map(label => {
     const ingressDate = formatIngressDate(label.ingressDate);
@@ -72,46 +77,46 @@ function planLabelSheets(labels: readonly PrintableBarcodeLabel[], options: Labe
     const barsWidth = bits.length * MODULE_MM;
     const quietWidth = QUIET_MODULES * MODULE_MM;
     const barcodeWidth = barsWidth + quietWidth * 2;
-    // The inked bars and quiet zones must fit the 90.3 mm media.
+    // The inked bars and quiet zones must fit the 90 mm media with safe edge margins.
     if (barsWidth > PRINTER_MAX_PRINT_WIDTH_MM || barcodeWidth > width - MIN_PHYSICAL_EDGE_MARGIN_MM * 2) {
       throw new Error('Este código necesita más ancho imprimible para conservar barras de 3 puntos y zonas silenciosas de 10 módulos. No se redujo su tamaño porque podría perder legibilidad.');
     }
-    const compact = height === 29;
-    const dividerY = compact ? 5.2 : 5.8;
-    const headerY = dividerY - 1.55;
-    const headerSize = 5.3;
+    const dividerY = 6.2;
+    const headerY = 4.6;
+    const headerSize = 5.2;
     const texts: LabelText[] = [
       { text: 'MUNDO PORTÁTIL', x: MARGIN_MM, y: headerY, size: headerSize, bold: true, align: 'left' },
       { text: ingressDate, x: width - MARGIN_MM, y: headerY, size: headerSize, bold: false, align: 'right' },
     ];
     const usableWidth = width - MARGIN_MM * 2;
     const brand = fitTextLines(measure, label.title.trim() || 'Producto', {
-      bold: true, maxFont: compact ? 8 : 8.6, minFont: 5.2, maxLines: 2, maxWidth: usableWidth,
+      bold: true, maxFont: 7.6, minFont: 5.1, maxLines: 2, maxWidth: usableWidth,
       message: 'El nombre de marca es demasiado largo para los formatos disponibles sin omitir texto.',
     });
     const referenceText = label.reference?.trim();
     const reference = referenceText ? fitTextLines(measure, referenceText, {
-      bold: false, maxFont: compact ? 6.2 : 6.6, minFont: 5.1, maxLines: 2, maxWidth: usableWidth,
+      bold: false, maxFont: 6, minFont: 5, maxLines: 2, maxWidth: usableWidth,
       message: 'El modelo es demasiado largo para los formatos disponibles sin omitir texto.',
-    }) : { lines: [], fontSize: 5.1, lineStep: 0 };
+    }) : { lines: [], fontSize: 5, lineStep: 0 };
     const brandY = brand.lineStep * (brand.lines.length - 1);
     brand.lines.forEach((text, index) => texts.push({ text, x: width / 2, y: index * brand.lineStep, size: brand.fontSize, bold: true, align: 'center' }));
-    const modelStart = brandY + brand.lineStep + (reference.lines.length ? (compact ? 0.35 : 0.65) : 0);
+    const modelStart = brandY + brand.lineStep + (reference.lines.length ? 0.35 : 0);
     reference.lines.forEach((text, index) => texts.push({ text, x: width / 2, y: modelStart + index * reference.lineStep, size: reference.fontSize, bold: false, align: 'center' }));
     const textBottom = reference.lines.length ? modelStart + reference.lineStep * (reference.lines.length - 1) : brandY;
     const footerText = `${label.serialNumber ? 'S/N: ' : 'SKU: '}${label.serialNumber ?? label.barcodeValue}`;
     const footer = fitTextLines(measure, footerText, {
-      bold: false, maxFont: compact ? 6 : 6.4, minFont: 5, maxLines: 2, maxWidth: usableWidth,
+      bold: false, maxFont: 5.8, minFont: 5, maxLines: 2, maxWidth: usableWidth,
       message: 'El número de serie o código es demasiado largo para los formatos disponibles sin omitir texto.',
     });
-    const barcodeY = textBottom + (compact ? 1.1 : 1.7);
-    const footerGap = Math.max(compact ? 2 : 2.2, footer.fontSize * PT_MM * 0.8 + 0.5);
+    const barcodeY = textBottom + 1.0;
+    const footerGap = Math.max(1.9, footer.fontSize * PT_MM * 0.8 + 0.45);
     const footerBottomOffset = footer.lineStep * (footer.lines.length - 1);
-    const blockTop = dividerY + (compact ? 1.4 : 1.8);
-    const barcodeHeight = Math.min(compact ? 7.2 : 10.5, height - 2.6 - blockTop - (barcodeY + footerGap + footerBottomOffset));
+    const blockTop = dividerY + 1.5;
+    const bottomSafePadding = 3.0;
+    const barcodeHeight = Math.min(6.4, height - bottomSafePadding - blockTop - (barcodeY + footerGap + footerBottomOffset));
     if (barcodeHeight < MIN_BARCODE_HEIGHT_MM) throw new Error('El nombre, modelo y número de serie no dejan altura suficiente para un código de barras legible en esta etiqueta.');
     const blockBottom = barcodeY + barcodeHeight + footerGap + footerBottomOffset;
-    const verticalOffset = Math.max(0, (height - 2.6 - blockTop - blockBottom) / 2);
+    const verticalOffset = Math.max(0, (height - bottomSafePadding - blockTop - blockBottom) / 2);
     const bodyOffset = blockTop + verticalOffset;
     for (const text of texts.slice(2)) text.y += bodyOffset;
     const placedBarcodeY = barcodeY + bodyOffset;
@@ -149,7 +154,7 @@ export function createLabelsPreviewPages(labels: readonly PrintableBarcodeLabel[
     const anchor = (align: LabelText['align']) => align === 'center' ? 'middle' : align === 'right' ? 'end' : 'start';
     const texts = label.texts.map(text => `<text x="${text.x}" y="${text.y}" text-anchor="${anchor(text.align)}" font-family="Helvetica,Arial,sans-serif" font-weight="${text.bold ? 'bold' : 'normal'}" font-size="${text.size * PT_MM}" fill="#000">${escapeXml(text.text)}</text>`).join('');
     const bars = label.bars.map(bar => `<rect x="${bar.x}" y="${label.barcodeY}" width="${bar.width}" height="${label.barcodeHeight}" fill="#000"/>`).join('');
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${label.width}mm" height="${label.height}mm" viewBox="0 0 ${label.width} ${label.height}"><rect width="${label.width}" height="${label.height}" fill="#fff"/><path d="M 2 ${label.dividerY} H ${label.width - 2}" stroke="#000" stroke-width="0.15"/>${texts}${bars}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${label.width}mm" height="${label.height}mm" viewBox="0 0 ${label.width} ${label.height}"><rect width="${label.width}" height="${label.height}" fill="#fff"/><path d="M ${MARGIN_MM} ${label.dividerY} H ${label.width - MARGIN_MM}" stroke="#000" stroke-width="0.15"/>${texts}${bars}</svg>`;
   });
 }
 export function printLabelSheets(sheets: readonly string[]): void {
@@ -178,7 +183,7 @@ export function printLabelSheets(sheets: readonly string[]): void {
       try { print(); } catch { /* The loaded labels and manual print action remain available. */ }
     }).catch(() => { if (!opened.closed) opened.document.body.textContent = 'No se pudieron cargar las etiquetas. Cierra esta ventana y vuelve a intentar o descarga el PDF.'; });
   }, { once: true });
-  opened.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Imprimir etiquetas</title><style>@page{size:${width}mm ${height}mm;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff}section{width:${width}mm;height:${height}mm;break-after:page;overflow:hidden}section:last-child{break-after:auto}img{display:block;width:${width}mm;height:${height}mm}@media print{#print-labels{display:none}}@media screen{#print-labels{display:block;margin:12px auto;padding:8px 16px}body{background:#e2e8f0}section{margin:12px auto;background:#fff}}</style></head><body><button id="print-labels" type="button" disabled>Imprimir etiquetas</button>${images}</body></html>`);
+  opened.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Imprimir etiquetas</title><style>@page{size:${width}mm ${height}mm;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0;background:#fff}section{width:${width}mm;height:${height}mm;page-break-after:always;break-after:page;page-break-inside:avoid;break-inside:avoid;overflow:hidden}section:last-child{page-break-after:auto;break-after:auto}img{display:block;width:100%;height:100%}@media print{#print-labels{display:none}html,body{width:${width}mm}section{margin:0}}@media screen{#print-labels{display:block;margin:12px auto;padding:8px 16px}body{background:#e2e8f0}section{margin:12px auto;background:#fff}}</style></head><body><button id="print-labels" type="button" disabled>Imprimir etiquetas</button>${images}</body></html>`);
   opened.document.close();
 }
 export function createLabelsPdfBlob(labels: readonly PrintableBarcodeLabel[], options: LabelPdfOptions = {}): Blob { return buildLabelsPdf(labels, options).output('blob'); }

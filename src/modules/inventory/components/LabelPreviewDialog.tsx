@@ -51,7 +51,7 @@ export function LabelPreviewDialog({ sheets, labels, returnFocus, onClose, onPri
     <div ref={overlay} className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/50 p-2 sm:p-5" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby="label-preview-title" className="flex max-h-[94dvh] w-full max-w-4xl flex-col overflow-hidden rounded-xl bg-white shadow-xl">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-5">
-          <div><h2 id="label-preview-title" className="text-lg font-semibold text-slate-900">Vista previa de etiquetas</h2><p className="text-sm text-slate-500">{labels.length} etiquetas · {sheets.length} {sheets.length === 1 ? 'página' : 'páginas'}</p></div>
+          <div><h2 id="label-preview-title" className="text-lg font-semibold text-slate-900">Vista previa de etiquetas</h2><p className="text-sm text-slate-500">{labels.length} {labels.length === 1 ? 'etiqueta' : 'etiquetas'} · {sheets.length} {sheets.length === 1 ? 'página' : 'páginas'} (90 × 29 mm en un solo lote)</p></div>
           <button ref={closeButton} type="button" className={SECONDARY_BUTTON_CLASS} onClick={onClose}>Cerrar vista previa</button>
         </header>
         <div className="min-h-0 min-w-0 overflow-auto overscroll-contain bg-slate-100 p-3 sm:p-5" tabIndex={0} aria-label="Etiquetas para imprimir">

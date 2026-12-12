@@ -21,7 +21,7 @@ const STATUS: Record<ItemStatus, string> = { EN_STOCK: 'Disponible', VENDIDO: 'V
 class LabelSelectionError extends Error {}
 type LabelData = { barcodeValue: string; title: string; specsSummary?: string; locationName?: string; ingressDate?: string | null; hardwareItemId?: string; entryDate?: string };
 type SelectedUnit = { serialNumber: string; createdAt: string };
-const LABEL_SIZE = { widthMm: 90.3, heightMm: 29 } as const;
+const LABEL_SIZE = { widthMm: 90, heightMm: 29 } as const;
 
 export function InventoryLabelsPage() {
   const [model, setModel] = useState<CatalogItem | null>(null);
@@ -232,7 +232,7 @@ function LabelSelection({ model, locationId, locationName }: { model: CatalogIte
       </div>
     )}
     <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-end sm:justify-between">
-      <p className="text-sm text-slate-600">Etiqueta horizontal · 90,3 × 29 mm</p>
+      <p className="text-sm text-slate-600">Etiqueta horizontal · 90 × 29 mm (lote completo en un PDF)</p>
       <div className="flex flex-wrap gap-2"><button ref={previewTrigger} type="button" disabled={busy || loading} onClick={() => void generate('preview')} className={SECONDARY_BUTTON_CLASS}>Vista previa</button><button type="button" disabled={busy || loading} onClick={() => void generate('download')} className={PRIMARY_BUTTON_CLASS}>{busy ? 'Preparando…' : 'Descargar PDF'}</button></div>
     </div>
     {previewSheets && <LabelPreviewDialog sheets={previewSheets} labels={labels ?? []} returnFocus={previewTrigger} onClose={clearPreview} onPrint={() => printSheets.current?.(previewSheets)} />}

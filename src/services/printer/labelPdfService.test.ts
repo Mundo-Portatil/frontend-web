@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { buildLabelsPdf, createLabelsPreviewPages, printLabelSheets, createLabelsPdfBlob, downloadLabelsPdf, encodeLabelBarcode, openLabelsPdf } from './labelPdfService';
 const label = { barcodeValue: 'SN-1234', serialNumber: 'SN-1234', title: 'Acer Aspire', reference: 'A515', ingressDate: '2026-11-20T12:00:00.000Z', locationName: 'Central', purchasePrice: 9876 };
-const size = { widthMm: 90.3, heightMm: 29 };
+const size = { widthMm: 90, heightMm: 29 };
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 it('encodes real Code 128 data and rejects unsupported identifiers or unconfirmed dimensions', () => {
   expect(encodeLabelBarcode('SN-1234')).toMatch(/^[01]+$/);
@@ -9,13 +9,12 @@ it('encodes real Code 128 data and rejects unsupported identifiers or unconfirme
   expect(() => encodeLabelBarcode('')).toThrow(/vacío/);
   expect(() => encodeLabelBarcode('SERIE-💻')).toThrow(/compatibles/);
   expect(() => buildLabelsPdf([])).toThrow(/Selecciona/);
-  expect(() => buildLabelsPdf([label])).toThrow(/90,3 × 29 mm/);
-  expect(() => buildLabelsPdf([label], { widthMm: 93, heightMm: 30 })).toThrow(/90,3 × 29 mm/);
+  expect(() => buildLabelsPdf([label], { widthMm: 93, heightMm: 30 })).toThrow(/90 × 29 mm/);
 });
 it('generates exactly one physical page per label, with no A4 grid or prices', () => {
   const doc = buildLabelsPdf(Array.from({ length: 17 }, (_, i) => ({ ...label, barcodeValue: `SN-${i}`, serialNumber: `SN-${i}` })), size);
   expect(doc.getNumberOfPages()).toBe(17);
-  expect(doc.internal.pageSize.getWidth()).toBeCloseTo(90.3);
+  expect(doc.internal.pageSize.getWidth()).toBeCloseTo(90);
   expect(doc.internal.pageSize.getHeight()).toBeCloseTo(29);
   expect(new TextDecoder().decode(doc.output('arraybuffer'))).toMatch(/^%PDF-/);
   const content = (doc.internal as unknown as { pages: string[][] }).pages.flat().join('\n');
@@ -25,13 +24,13 @@ it('generates exactly one physical page per label, with no A4 grid or prices', (
 });
 it('keeps barcode module width and quiet zones instead of shrinking long identifiers', () => {
   expect(() => buildLabelsPdf([{ ...label, barcodeValue: 'A'.repeat(90) }], size)).toThrow(/más ancho imprimible/);
-  expect(() => buildLabelsPdf([label], { widthMm: 20, heightMm: 40 })).toThrow(/90,3 × 29 mm/);
+  expect(() => buildLabelsPdf([label], { widthMm: 20, heightMm: 40 })).toThrow(/90 × 29 mm/);
   expect(() => buildLabelsPdf([{ ...label, title: 'Nombre '.repeat(40) }], size)).toThrow(/nombre/);
 });
 it('uses the same physical drawing in preview and PDF and escapes text', () => {
   const sheets = createLabelsPreviewPages([{ ...label, title: '<Laptop> & portátil' }, label], size);
   expect(sheets).toHaveLength(2);
-  expect(sheets[0]).toContain('width="90.3mm" height="29mm" viewBox="0 0 90.3 29"');
+  expect(sheets[0]).toContain('width="90mm" height="29mm" viewBox="0 0 90 29"');
   expect(sheets[0]).toContain('MUNDO PORTÁTIL'); expect(sheets[0]).toContain('20/11/2026'); expect(sheets[0]).toContain('S/N: SN-1234');
   expect(sheets[0]).toMatch(/<text[^>]*text-anchor="end"[^>]*>20\/11\/2026<\/text>/);
   expect(sheets[0]).toContain('&lt;Laptop&gt;'); expect(sheets[0]).not.toContain('<Laptop>');
@@ -44,14 +43,14 @@ it('uses the same physical drawing in preview and PDF and escapes text', () => {
 
 it('keeps header date and barcode footer inside the fixed 29 mm height', () => {
   const svg = createLabelsPreviewPages([{ ...label, title: 'Lenovo', reference: 'LOQ 15ARP10' }], size)[0];
-  const dividerY = Number(svg.match(/M 2 ([\d.]+) H/)?.[1]);
+  const dividerY = Number(svg.match(/M 3 ([\d.]+) H/)?.[1]);
   const brandY = Number(svg.match(/<text[^>]*text-anchor="middle"[^>]*>Lenovo<\/text>/)?.[0].match(/y="([\d.]+)"/)?.[1]);
   const barcode = svg.match(/<rect x="[\d.]+" y="([\d.]+)" width="[\d.]+" height="([\d.]+)" fill="#000"\/>/);
   const footerY = Number(svg.match(/<text[^>]*y="([\d.]+)"[^>]*>S\/N: SN-1234<\/text>/)?.[1]);
   expect(brandY).toBeGreaterThan(dividerY);
   expect(barcode).not.toBeNull();
   expect(footerY - (Number(barcode?.[1]) + Number(barcode?.[2]))).toBeGreaterThan(1.7);
-  expect(footerY).toBeLessThan(29 - 2);
+  expect(footerY).toBeLessThan(29 - 2.5);
 });
 
 it('requires a real ingress date and formats it as DD/MM/YYYY', () => {
@@ -66,9 +65,9 @@ it('fits the three reported MP codes on the 90.3 × 29 mm label', () => {
     const realLabel = { ...label, barcodeValue: value, serialNumber: value };
     const pdf = buildLabelsPdf([realLabel], size);
     expect(pdf.getNumberOfPages()).toBe(1);
-    expect(pdf.internal.pageSize.getWidth()).toBeCloseTo(90.3);
+    expect(pdf.internal.pageSize.getWidth()).toBeCloseTo(90);
     expect(pdf.internal.pageSize.getHeight()).toBeCloseTo(29);
-    const preview = createLabelsPreviewPages([realLabel], { widthMm: 90.3, heightMm: 29 })[0];
+    const preview = createLabelsPreviewPages([realLabel], { widthMm: 90, heightMm: 29 })[0];
     expect(preview).toContain('20/11/2026'); expect(preview).toContain(`S/N: ${value}`);
   }
 });
@@ -82,14 +81,14 @@ it('keeps long product text and reports genuinely oversized barcode values', () 
     reference: '21KC0044US-CTO-6G',
     ingressDate: '2026-11-20',
   };
-  const preview = createLabelsPreviewPages([longLabel], { widthMm: 90.3, heightMm: 29 })[0];
+  const preview = createLabelsPreviewPages([longLabel], { widthMm: 90, heightMm: 29 })[0];
   expect(preview).toContain('Lenovo ThinkPad'); expect(preview).toContain('Business Edition');
   expect(preview).toContain('21KC0044US-CTO-6G'); expect(preview).toContain(`S/N: ${value}`);
   expect(() => buildLabelsPdf([{ ...longLabel, barcodeValue: 'MP-' + 'A'.repeat(90), serialNumber: 'MP-' + 'A'.repeat(90) }], size)).toThrow(/más ancho imprimible/);
 });
 it('preserves landscape media dimensions across multiple pages', () => {
   const doc = buildLabelsPdf([label, label], size);
-  expect(doc.getNumberOfPages()).toBe(2); expect(doc.internal.pageSize.getWidth()).toBeCloseTo(90.3); expect(doc.internal.pageSize.getHeight()).toBeCloseTo(29);
+  expect(doc.getNumberOfPages()).toBe(2); expect(doc.internal.pageSize.getWidth()).toBeCloseTo(90); expect(doc.internal.pageSize.getHeight()).toBeCloseTo(29);
 });
 it('opens a generated PDF and reports popup blocking', () => {
   vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:labels'), revokeObjectURL: vi.fn() });
@@ -103,7 +102,7 @@ it('prints preview pages at exact label dimensions after images load', async () 
   const opened = { opener: window, closed: false, focus: vi.fn(), print: vi.fn(), addEventListener: vi.fn((_type: string, callback: () => void) => { onLoad = callback; }), document: { open: vi.fn(), write: vi.fn(), close: vi.fn(), getElementById: vi.fn(() => null), images: [{ complete: true, naturalWidth: 200 }], body: { textContent: '' } } };
   vi.spyOn(window, 'open').mockReturnValue(opened as unknown as Window);
   const sheets = createLabelsPreviewPages([label, label], size); printLabelSheets(sheets);
-  expect(opened.document.write).toHaveBeenCalledWith(expect.stringContaining('@page{size:90.3mm 29mm;margin:0}'));
+  expect(opened.document.write).toHaveBeenCalledWith(expect.stringContaining('@page{size:90mm 29mm;margin:0}'));
   expect(opened.document.write).toHaveBeenCalledWith(expect.stringContaining(encodeURIComponent(sheets[0])));
   expect(opened.print).not.toHaveBeenCalled(); onLoad(); await vi.waitFor(() => expect(opened.print).toHaveBeenCalledOnce()); expect(opened.opener).toBeNull();
 });
@@ -128,5 +127,5 @@ it.each([false, true])('keeps manual printing available when automatic printing 
   expect(opened.print).toHaveBeenCalledTimes(1); button.click();
   expect(opened.print).toHaveBeenCalledTimes(2);
   expect(opened.document.body.textContent).toBe('');
-  expect(opened.document.write).toHaveBeenCalledWith(expect.stringContaining('@media print{#print-labels{display:none}}'));
+  expect(opened.document.write).toHaveBeenCalledWith(expect.stringContaining('@media print{#print-labels{display:none}'));
 });

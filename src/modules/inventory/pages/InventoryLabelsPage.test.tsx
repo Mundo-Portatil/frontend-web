@@ -40,7 +40,7 @@ it('uses the fixed label size and blocks generation when quantity stock has no d
   vi.mocked(getModelLabels).mockResolvedValue(labels as Awaited<ReturnType<typeof getModelLabels>>);
   vi.mocked(listQuantityStock).mockResolvedValue({ items: [], total: 0, page: 1, limit: 100 });
   const user = await choose();
-  expect(screen.getByText('Etiqueta horizontal · 90,3 × 29 mm')).toBeInTheDocument();
+  expect(screen.getByText(/Etiqueta horizontal · 90 × 29 mm/)).toBeInTheDocument();
   expect(screen.queryByLabelText('Formato de etiqueta')).not.toBeInTheDocument();
   await user.clear(screen.getByLabelText('Número de copias')); await user.type(screen.getByLabelText('Número de copias'), '101');
   await user.click(screen.getByRole('button', { name: 'Vista previa' }));
@@ -60,7 +60,7 @@ it('uses each selected serialized unit createdAt without offering unavailable st
   await user.click(unitCheckbox);
   await user.click(screen.getByRole('button', { name: 'Vista previa' }));
   await waitFor(() => expect(createLabelsPreviewPages).toHaveBeenCalled());
-  expect(createLabelsPreviewPages).toHaveBeenCalledWith([expect.objectContaining({ ingressDate: unit.createdAt, serialNumber: 'SN-A' })], expect.objectContaining({ widthMm: 90.3, heightMm: 29 }));
+  expect(createLabelsPreviewPages).toHaveBeenCalledWith([expect.objectContaining({ ingressDate: unit.createdAt, serialNumber: 'SN-A' })], expect.objectContaining({ widthMm: 90, heightMm: 29 }));
   expect(getBatchLabels).toHaveBeenCalledWith(['unit-a']);
   expect(screen.queryByText('Incluir unidades vendidas y otros estados para reimprimir')).not.toBeInTheDocument();
   expect(listHardwareUnits).toHaveBeenCalledWith({ catalogItemId: 'model', status: 'EN_STOCK', page: 1, limit: 50 }, expect.any(AbortSignal));
@@ -103,7 +103,7 @@ it('retains validated quantity label and entryDate without using updatedAt or re
   const user = await choose();
   await user.click(screen.getByRole('button', { name: 'Vista previa' }));
   await waitFor(() => expect(createLabelsPreviewPages).toHaveBeenCalledTimes(1));
-  expect(createLabelsPreviewPages).toHaveBeenLastCalledWith([expect.objectContaining({ ingressDate: '2026-11-25T12:00:00.000Z' })], expect.objectContaining({ widthMm: 90.3, heightMm: 29 }));
+  expect(createLabelsPreviewPages).toHaveBeenLastCalledWith([expect.objectContaining({ ingressDate: '2026-11-25T12:00:00.000Z' })], expect.objectContaining({ widthMm: 90, heightMm: 29 }));
   await user.click(screen.getByRole('button', { name: 'Cerrar vista previa' }));
   await user.click(screen.getByRole('button', { name: 'Vista previa' }));
   await waitFor(() => expect(createLabelsPreviewPages).toHaveBeenCalledTimes(2));
@@ -188,5 +188,5 @@ it('includes the actual brand when the commercial name does not already contain 
   await user.click(screen.getByRole('combobox', { name: 'Buscar producto para etiquetas' }));
   await user.click(await screen.findByRole('option', { name: 'LOQ · MO-1' }));
   await user.click(screen.getByRole('button', { name: 'Descargar PDF' }));
-  await waitFor(() => expect(downloadLabelsPdf).toHaveBeenCalledWith([expect.objectContaining({ title: 'Lenovo', reference: '15ARP10', ingressDate: '2026-11-25T12:00:00.000Z' })], undefined, expect.objectContaining({ widthMm: 90.3, heightMm: 29 })));
+  await waitFor(() => expect(downloadLabelsPdf).toHaveBeenCalledWith([expect.objectContaining({ title: 'Lenovo', reference: '15ARP10', ingressDate: '2026-11-25T12:00:00.000Z' })], undefined, expect.objectContaining({ widthMm: 90, heightMm: 29 })));
 });
