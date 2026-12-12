@@ -19,6 +19,25 @@ interface SaleOwnItemPickerProps {
   scannerEnabled: boolean;
 }
 
+function sumQueuedQuantity(
+  lines: SaleDraftLine[],
+  catalogId: string,
+  locationId: string,
+  companyId: string,
+): number {
+  return lines.reduce((sum, line) => {
+    if (
+      line.kind === 'quantity' &&
+      line.catalogId === catalogId &&
+      line.sourceLocationId === locationId &&
+      line.companyId === companyId
+    ) {
+      return sum + line.quantity;
+    }
+    return sum;
+  }, 0);
+}
+
 export function SaleOwnItemPicker({
   locations,
   saleLocationId,
@@ -106,12 +125,23 @@ export function SaleOwnItemPicker({
     setSelectedSerialId('');
   }
 
+  const unselectedSerials = availableSerials.filter((s) => !existingSerialIds.includes(s.id));
+
+  const alreadyQueuedQty = qtyCatalog && qtyLocationId && qtyCompanyId
+    ? sumQueuedQuantity(lines, qtyCatalog.id, qtyLocationId, qtyCompanyId)
+    : 0;
+  const remainingStock = selectedStock ? Math.max(0, selectedStock.quantity - alreadyQueuedQty) : 0;
+
   function addQuantityLine() {
     setLocalError('');
     if (!qtyCatalog || !qtyLocationId || !qtyCompanyId || !selectedStock) return;
     const count = Number(qtyCount);
-    if (!Number.isInteger(count) || count <= 0 || count > selectedStock.quantity) {
-      setLocalError('La cantidad supera el stock disponible en esa sede y empresa.');
+    if (!Number.isInteger(count) || count <= 0 || count > remainingStock) {
+      setLocalError(
+        remainingStock === 0
+          ? 'Ya agregaste todo el stock disponible de este producto en esta sede y empresa.'
+          : `Solo hay ${remainingStock} unidad(es) disponible(s) para agregar.`,
+      );
       return;
     }
     onAdd({
@@ -130,8 +160,6 @@ export function SaleOwnItemPicker({
     });
     setQtyCount('1');
   }
-
-  const unselectedSerials = availableSerials.filter((s) => !existingSerialIds.includes(s.id));
 
   return (
     <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4" aria-label="Agregar productos del inventario">
@@ -241,7 +269,18 @@ export function SaleOwnItemPicker({
               <select
                 className={TEXT_INPUT_CLASS}
                 value={qtyCompanyId}
-                onChange={(event) => setQtyCompanyId(event.target.value)}
+                onChange={(event) => {
+                  const nextCompanyId = event.target.value;
+                  setQtyCompanyId(nextCompanyId);
+                  const row = companyStocks.rows?.find((r) => r.companyId === nextCompanyId);
+                  if (row) {
+                    const queued = sumQueuedQuantity(lines, qtyCatalog.id, qtyLocationId, nextCompanyId);
+                    const avail = Math.max(0, row.quantity - queued);
+                    if (avail > 0 && Number(qtyCount) > avail) {
+                      setQtyCount(String(avail));
+                    }
+                  }
+                }}
                 disabled={!companyStocks.rows?.length}
               >
                 <option value="">{companyStocks.rows ? (companyStocks.rows.length ? 'Selecciona empresa' : 'Sin stock en esta sede') : 'Consultando stock…'}</option>
@@ -253,13 +292,33 @@ export function SaleOwnItemPicker({
               </select>
             </label>
             <label className="sm:col-span-3">
-              <span className={LABEL_CLASS}>Cantidad</span>
+              <span className={LABEL_CLASS}>
+                Cantidad{selectedStock ? ` (máx. ${remainingStock})` : ''}
+              </span>
               <input
                 type="number"
                 min="1"
+                max={selectedStock ? Math.max(1, remainingStock) : undefined}
                 step="1"
+                disabled={!selectedStock || remainingStock <= 0}
                 value={qtyCount}
-                onChange={(event) => setQtyCount(event.target.value)}
+                onChange={(event) => {
+                  const raw = event.target.value;
+                  if (raw === '') {
+                    setQtyCount('');
+                    return;
+                  }
+                  const parsed = Math.floor(Number(raw));
+                  if (!Number.isFinite(parsed) || parsed < 1) {
+                    setQtyCount('1');
+                    return;
+                  }
+                  if (selectedStock && parsed > remainingStock) {
+                    setQtyCount(String(remainingStock));
+                    return;
+                  }
+                  setQtyCount(String(parsed));
+                }}
                 className={TEXT_INPUT_CLASS}
               />
             </label>
@@ -267,7 +326,7 @@ export function SaleOwnItemPicker({
               <button
                 type="button"
                 className={`${PRIMARY_BUTTON_CLASS} h-10 w-full`}
-                disabled={!qtyCompanyId || !selectedStock}
+                disabled={!qtyCompanyId || !selectedStock || remainingStock <= 0 || Number(qtyCount) <= 0 || Number(qtyCount) > remainingStock}
                 onClick={addQuantityLine}
               >
                 Agregar

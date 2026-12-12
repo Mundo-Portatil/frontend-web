@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import { SECONDARY_BUTTON_CLASS, TEXT_INPUT_CLASS } from '../../../utils/formStyles';
-import { getLineSubtotal, type SaleDraft, type SaleDraftAction } from '../draftModels';
+import { getLineSubtotal, type SaleDraft, type SaleDraftAction, type SaleDraftLine } from '../draftModels';
+
+const LINE_DISPLAY_PRIORITY: Record<SaleDraftLine['kind'], number> = {
+  serial: 0,
+  pass: 1,
+  quantity: 2,
+};
 
 function SalePriceInput({
   unitPrice,
@@ -63,7 +69,9 @@ export function SaleLinesList({
         </p>
       ) : (
         <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
-          {draft.lines.map((line) => {
+          {[...draft.lines]
+            .sort((a, b) => LINE_DISPLAY_PRIORITY[a.kind] - LINE_DISPLAY_PRIORITY[b.kind])
+            .map((line) => {
             const title =
               line.kind === 'pass'
                 ? `${line.passBrand} ${line.passModel}`
@@ -75,8 +83,8 @@ export function SaleLinesList({
                     <p className="font-semibold text-slate-900">{title}</p>
                     <p className="text-xs text-slate-600">
                       {line.kind === 'serial' && `Serie: ${line.serialNumber} · ${line.sourceLocationName} · ${line.companyName}`}
-                      {line.kind === 'quantity' && `Stock disp.: ${line.available} · ${line.sourceLocationName} · ${line.companyName}`}
-                      {line.kind === 'pass' && `Pase terceros (${line.passOriginStore})${line.serialNumber ? ` · Serie: ${line.serialNumber}` : ''}`}
+                      {line.kind === 'quantity' && `Cantidad: ${line.quantity} · ${line.sourceLocationName} · ${line.companyName}`}
+                      {line.kind === 'pass' && `Cantidad: ${line.quantity} · Pase terceros (${line.passOriginStore})${line.serialNumber ? ` · Serie: ${line.serialNumber}` : ''}`}
                     </p>
                   </div>
                   <button
@@ -90,32 +98,11 @@ export function SaleLinesList({
                 </div>
 
                 <div className="grid gap-2 sm:grid-cols-12 sm:items-end">
-                  {line.kind !== 'serial' && (
-                    <label className="sm:col-span-3">
-                      <span className="text-xs text-slate-600">Cantidad</span>
-                      <input
-                        type="number"
-                        min="1"
-                        step="1"
-                        className={TEXT_INPUT_CLASS}
-                        value={line.quantity}
-                        onChange={(event) =>
-                          dispatch({
-                            type: 'updateLine',
-                            lineId: line.lineId,
-                            patch: { quantity: Number(event.target.value) },
-                          })
-                        }
-                      />
-                    </label>
-                  )}
                   <label
                     className={
                       line.kind === 'quantity'
-                        ? 'sm:col-span-4'
-                        : line.kind === 'serial'
-                          ? 'sm:col-span-9'
-                          : 'sm:col-span-6'
+                        ? 'sm:col-span-6'
+                        : 'sm:col-span-9'
                     }
                   >
                     <span className="text-xs text-slate-600">Precio venta (S/)</span>
@@ -151,7 +138,7 @@ export function SaleLinesList({
                       </label>
                     </div>
                   )}
-                  <div className={`text-right font-semibold tabular-nums text-slate-900 sm:pb-2 ${line.kind === 'quantity' ? 'sm:col-span-2' : 'sm:col-span-3'}`}>
+                  <div className="text-right font-semibold tabular-nums text-slate-900 sm:col-span-3 sm:pb-2">
                     S/ {getLineSubtotal(line).toFixed(2)}
                   </div>
                 </div>
