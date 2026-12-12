@@ -6,6 +6,7 @@ import { ErrorState } from '../../../components/feedback/ErrorState';
 import { LoadingState } from '../../../components/feedback/LoadingState';
 import { Notification } from '../../../components/notifications/Notification';
 import { asAppError, type AppError } from '../../../services/api/errors';
+import { formatDate } from '../../../utils/formatDate';
 import {
   LABEL_CLASS,
   SECONDARY_BUTTON_CLASS,
@@ -15,7 +16,8 @@ import { listLocations } from '../../foundation/locations/services/locationServi
 import type { Location } from '../../foundation/locations/models';
 import { listCategories } from '../services/categoryService';
 import type { Category } from '../models';
-import type { QuantityStockQuery } from '../quantityModels';
+import type { QuantityStock, QuantityStockPageResult, QuantityStockQuery } from '../quantityModels';
+import { listQuantityStock } from '../services/quantityStockService';
 import { useQuantityStock } from '../hooks/useQuantityStock';
 import { CatalogProductPicker } from '../components/CatalogProductPicker';
 import { listHardwareUnits } from '../services/hardwareReadService';
@@ -23,23 +25,15 @@ import { getCatalogDetail } from '../services/catalogService';
 import type { HardwareListResult } from '../hardwareReadModels';
 import type { CatalogItem } from '../catalogModels';
 
-interface UnifiedStockRow {
-  id: string;
-  catalogId: string;
-  catalogBrand?: string;
-  catalogModel?: string;
-  catalogName?: string;
-  catalogSku?: string;
-  locationId: string;
-  locationName?: string;
+interface UnifiedStockRow extends QuantityStock {
   controlType?: 'serial' | 'quantity';
-  quantity: number;
-  costPrice: number | null;
-  salePrice: number | null;
-  minStockThreshold?: number;
-  isLowStock?: boolean;
-  updatedAt: string;
+}
 
+interface UnitsModalState {
+  key: string;
+  serialResult: HardwareListResult | null;
+  quantityResult: QuantityStockPageResult | null;
+  error: AppError | null;
 }
 
 export function QuantityStockPage() {
@@ -56,15 +50,14 @@ export function QuantityStockPage() {
   // Additional filters for unified stock
   const [controlType, setControlType] = useState<'ALL' | 'SERIAL' | 'QUANTITY'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
-  // Serial units modal state
+  // Units / quantity breakdown modal state
   const [activeUnitsRow, setActiveUnitsRow] = useState<UnifiedStockRow | null>(null);
   const unitsCloseButtonRef = useRef<HTMLButtonElement>(null);
 
-  // Catalog item lookup cache for serialized products to resolve brand/model/sku/price
+  // Catalog item lookup cache for serialized products to resolve brand/model/sku.
   const catalogCacheRef = useRef<Record<string, CatalogItem>>({});
   const [unitsPage, setUnitsPage] = useState(1);
-  const [unitsResult, setUnitsResult] = useState<HardwareListResult | null>(null);
-  const [unitsError, setUnitsError] = useState<AppError | null>(null);
+  const [unitsModalState, setUnitsModalState] = useState<UnitsModalState | null>(null);
   const identity = useAuthStore(state => `${state.user?.id}/${state.user?.role}/${state.user?.locationId}`);
   const catalogOwner = useRef(identity);
   const [catalogRevision, setCatalogRevision] = useState(0);
@@ -94,7 +87,7 @@ export function QuantityStockPage() {
     };
   }, [referenceRevision]);
 
-  // Read official model/location balances; individual units are queried only on demand.
+  // Read official model/location balances; fetch catalog metadata only as fallback when omitted by the API.
   useEffect(() => {
     const controller = new AbortController();
     if (catalogOwner.current !== identity) {
@@ -102,7 +95,18 @@ export function QuantityStockPage() {
       catalogCacheRef.current = {};
       setCatalogCache({}); setCatalogFailures({});
     }
-    const ids = [...new Set(data.items.map(item => item.catalogId))].filter(id => !catalogCacheRef.current[id]);
+    const ids = [
+      ...new Set(
+        data.items
+          .filter(
+            (item) =>
+              (item.isSerialized === undefined || (!item.catalogBrand && !item.catalogModel))
+              && !catalogCacheRef.current[item.catalogId],
+          )
+          .map((item) => item.catalogId),
+      ),
+    ];
+    if (!ids.length) return () => controller.abort();
     let next = 0;
     async function worker() {
       while (!controller.signal.aborted && next < ids.length) {
@@ -122,16 +126,56 @@ export function QuantityStockPage() {
     return () => controller.abort();
   }, [data.items, identity, catalogRevision]);
 
+  const activeUnitsKey = activeUnitsRow
+    ? `${activeUnitsRow.id}:${activeUnitsRow.controlType ?? 'serial'}:${unitsPage}`
+    : null;
+  const currentUnitsState = activeUnitsKey && unitsModalState?.key === activeUnitsKey ? unitsModalState : null;
+  const unitsResult = currentUnitsState?.serialResult ?? null;
+  const quantityLotsResult = currentUnitsState?.quantityResult ?? null;
+  const unitsError = currentUnitsState?.error ?? null;
+
   useEffect(() => {
-    if (!activeUnitsRow) return;
+    if (!activeUnitsRow || !activeUnitsKey) return;
     const controller = new AbortController();
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setUnitsResult(null); setUnitsError(null);
-    void listHardwareUnits({ catalogItemId: activeUnitsRow.catalogId, locationId: activeUnitsRow.locationId, status: 'EN_STOCK', onlyParents: true, page: unitsPage, limit: 50 }, controller.signal)
-      .then(result => { if (!controller.signal.aborted) setUnitsResult(result); })
-      .catch(error => { if (!controller.signal.aborted) setUnitsError(asAppError(error)); });
+    if (activeUnitsRow.controlType === 'quantity') {
+      void listQuantityStock(
+        { catalogItemId: activeUnitsRow.catalogId, locationId: activeUnitsRow.locationId, limit: 100 },
+        controller.signal,
+      )
+        .then((quantityResult) => {
+          if (!controller.signal.aborted) {
+            setUnitsModalState({ key: activeUnitsKey, serialResult: null, quantityResult, error: null });
+          }
+        })
+        .catch((failure) => {
+          if (!controller.signal.aborted) {
+            setUnitsModalState({ key: activeUnitsKey, serialResult: null, quantityResult: null, error: asAppError(failure) });
+          }
+        });
+    } else {
+      void listHardwareUnits(
+        {
+          catalogItemId: activeUnitsRow.catalogId,
+          locationId: activeUnitsRow.locationId,
+          status: 'EN_STOCK',
+          page: unitsPage,
+          limit: 50,
+        },
+        controller.signal,
+      )
+        .then((serialResult) => {
+          if (!controller.signal.aborted) {
+            setUnitsModalState({ key: activeUnitsKey, serialResult, quantityResult: null, error: null });
+          }
+        })
+        .catch((failure) => {
+          if (!controller.signal.aborted) {
+            setUnitsModalState({ key: activeUnitsKey, serialResult: null, quantityResult: null, error: asAppError(failure) });
+          }
+        });
+    }
     return () => controller.abort();
-  }, [activeUnitsRow, unitsPage]);
+  }, [activeUnitsKey, activeUnitsRow, unitsPage]);
 
   // Accessibility: focus close button when modal opens
   useEffect(() => {
@@ -159,19 +203,22 @@ export function QuantityStockPage() {
     setCatalogCache({}); setCatalogFailures({});
   }
 
-  const allRows: UnifiedStockRow[] = data.items.map<UnifiedStockRow>(item => ({
-    ...item,
-    catalogBrand: item.catalogBrand ?? catalogCache[item.catalogId]?.brand,
-    catalogModel: item.catalogModel ?? catalogCache[item.catalogId]?.model,
-    catalogSku: item.catalogSku ?? catalogCache[item.catalogId]?.sku,
-    controlType: catalogCache[item.catalogId] ? (catalogCache[item.catalogId].isSerialized ? 'serial' : 'quantity') : undefined,
-  })).filter(item => (controlType === 'ALL' || item.controlType === (controlType === 'SERIAL' ? 'serial' : 'quantity'))
+  const allRows: UnifiedStockRow[] = data.items.map<UnifiedStockRow>((item) => {
+    const resolvedSerialized = item.isSerialized ?? catalogCache[item.catalogId]?.isSerialized;
+    return {
+      ...item,
+      catalogBrand: item.catalogBrand ?? catalogCache[item.catalogId]?.brand,
+      catalogModel: item.catalogModel ?? catalogCache[item.catalogId]?.model,
+      catalogSku: item.catalogSku ?? catalogCache[item.catalogId]?.sku,
+      controlType: resolvedSerialized !== undefined ? (resolvedSerialized ? 'serial' : 'quantity') : undefined,
+    };
+  }).filter(item => (controlType === 'ALL' || item.controlType === (controlType === 'SERIAL' ? 'serial' : 'quantity'))
     && (!searchQuery.trim() || [item.catalogBrand, item.catalogModel, item.catalogName, item.catalogSku].filter(Boolean).join(' ').toLocaleLowerCase().includes(searchQuery.trim().toLocaleLowerCase())));
 
   const metadataNeededForFilters = (controlType !== 'ALL' || Boolean(searchQuery.trim()))
-    && data.items.some(item => !catalogCache[item.catalogId]);
+    && data.items.some((item) => item.isSerialized === undefined && !catalogCache[item.catalogId]);
   const metadataFailedForFilters = metadataNeededForFilters
-    && data.items.some(item => !catalogCache[item.catalogId] && catalogFailures[item.catalogId]);
+    && data.items.some((item) => item.isSerialized === undefined && !catalogCache[item.catalogId] && catalogFailures[item.catalogId]);
   function retryMetadata() {
     setCatalogFailures({});
     setCatalogRevision(value => value + 1);
@@ -364,7 +411,7 @@ export function QuantityStockPage() {
                     <th scope="col" className="px-4 py-3 font-medium">Control</th>
                     <th scope="col" className="px-4 py-3 font-medium">Ubicación</th>
                     <th scope="col" className="px-4 py-3 font-medium text-right">Cantidad disponible</th>
-                    <th scope="col" className="px-4 py-3 font-medium text-right">Precio</th>
+                    <th scope="col" className="px-4 py-3 font-medium text-right">Precio de compra</th>
                     <th scope="col" className="px-4 py-3 font-medium text-center">Acciones</th>
                   </tr>
                 </thead>
@@ -388,16 +435,19 @@ export function QuantityStockPage() {
                           <StatusIndicator>{item.controlType ? (item.controlType === 'serial' ? 'Por serie' : 'Por cantidad') : catalogFailures[item.catalogId] ? 'No disponible' : 'Consultando…'}</StatusIndicator>
                         </td>
                         <td className="px-4 py-3 text-slate-700 whitespace-nowrap">
-                          {item.locationName ?? 'Ubicación no disponible'}
+                          <span>{item.locationName ?? 'Ubicación no disponible'}</span>
+                          {item.companyName && (
+                            <span className="block text-xs text-slate-500">{item.companyName}</span>
+                          )}
                         </td>
                         <td className="px-4 py-3 text-right font-semibold text-slate-900 tabular-nums">
                           {item.quantity}
                         </td>
                         <td className="px-4 py-3 text-right text-slate-700 tabular-nums">
-                          {item.salePrice !== null && item.salePrice !== undefined ? item.salePrice : '—'}
+                          {item.purchasePrice != null ? item.purchasePrice : '—'}
                         </td>
                         <td className="px-4 py-3 text-center whitespace-nowrap">
-                          {item.controlType === 'serial' ? (
+                          {item.controlType === 'serial' || item.controlType === 'quantity' ? (
                             <button
                               type="button"
                               className={SECONDARY_BUTTON_CLASS}
@@ -458,30 +508,77 @@ export function QuantityStockPage() {
 
                 <div className="flex-1 overflow-y-auto p-5">
                   <div className="mb-3 flex items-center justify-between text-xs text-slate-500">
-                    <span>Total de unidades: <strong className="text-slate-800">{unitsResult?.total ?? 'Consultando…'}</strong></span>
+                    <span>
+                      Total de unidades:{' '}
+                      <strong className="text-slate-800">
+                        {activeUnitsRow.controlType === 'quantity'
+                          ? (quantityLotsResult
+                              ? quantityLotsResult.items.reduce((sum, lot) => sum + lot.quantity, 0)
+                              : 'Consultando…')
+                          : (unitsResult?.total ?? 'Consultando…')}
+                      </strong>
+                    </span>
                     <span>Ubicación: <strong className="text-slate-800">{activeUnitsRow.locationName}</strong></span>
                   </div>
 
-                  {unitsError ? <ErrorState error={unitsError} /> : !unitsResult ? <LoadingState message="Cargando unidades…" /> : null}
-                  <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
-                    {(unitsResult?.items ?? []).map((unit, index) => (
-                      <li key={unit.id} className="flex items-center justify-between px-3 py-2 text-sm hover:bg-slate-50">
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs text-slate-400 font-mono w-6">{index + 1}.</span>
-                          <span className="font-mono font-medium text-slate-800">{unit.serialNumber}</span>
-                        </div>
-                        <div className="flex items-center gap-3 text-xs text-slate-500">
-                          {unit.salePrice !== null && unit.salePrice !== undefined && (
-                            <span className="tabular-nums">Precio: {unit.salePrice}</span>
-                          )}
-                          <StatusIndicator tone="success">En stock</StatusIndicator>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
+                  {unitsError ? (
+                    <ErrorState error={unitsError} />
+                  ) : !currentUnitsState ? (
+                    <LoadingState message="Cargando unidades…" />
+                  ) : activeUnitsRow.controlType === 'quantity' ? (
+                    quantityLotsResult && quantityLotsResult.items.length > 0 ? (
+                      <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
+                        {quantityLotsResult.items.map((lot, index) => (
+                          <li key={lot.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm hover:bg-slate-50">
+                            <div>
+                              <p className="font-medium text-slate-800">
+                                {index + 1}. {lot.companyName ?? 'Empresa no especificada'}
+                                {lot.companyRuc ? ` (${lot.companyRuc})` : ''}
+                              </p>
+                              <p className="text-xs text-slate-500">
+                                Actualizado: {formatDate(lot.lastInboundAt ?? lot.updatedAt)}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-3 text-xs text-slate-600">
+                              {lot.purchasePrice != null && (
+                                <span className="tabular-nums">Compra: S/ {lot.purchasePrice.toFixed(2)}</span>
+                              )}
+                              <span className="font-semibold tabular-nums text-slate-900">
+                                {lot.quantity} unid.
+                              </span>
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <EmptyState message="No hay lotes registrados para este producto en esta ubicación." />
+                    )
+                  ) : (
+                    <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
+                      {(unitsResult?.items ?? []).map((unit, index) => (
+                        <li key={unit.id} className="flex items-center justify-between px-3 py-2 text-sm hover:bg-slate-50">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-slate-400 font-mono w-6">{index + 1}.</span>
+                            <span className="font-mono font-medium text-slate-800">{unit.serialNumber}</span>
+                          </div>
+                          <div className="flex items-center gap-3 text-xs text-slate-500">
+                            {unit.purchasePrice != null && (
+                              <span className="tabular-nums">Compra: {unit.purchasePrice}</span>
+                            )}
+                            <StatusIndicator tone="success">En stock</StatusIndicator>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
 
-                <div className="flex justify-between gap-2 px-5 py-2"><button className={SECONDARY_BUTTON_CLASS} disabled={!unitsResult || unitsPage <= 1} onClick={() => setUnitsPage(page => page - 1)}>Unidades anteriores</button><button className={SECONDARY_BUTTON_CLASS} disabled={!unitsResult || unitsPage * unitsResult.limit >= unitsResult.total} onClick={() => setUnitsPage(page => page + 1)}>Más unidades</button></div>
+                {activeUnitsRow.controlType !== 'quantity' && (
+                  <div className="flex justify-between gap-2 px-5 py-2">
+                    <button className={SECONDARY_BUTTON_CLASS} disabled={!unitsResult || unitsPage <= 1} onClick={() => setUnitsPage(page => page - 1)}>Unidades anteriores</button>
+                    <button className={SECONDARY_BUTTON_CLASS} disabled={!unitsResult || unitsPage * unitsResult.limit >= unitsResult.total} onClick={() => setUnitsPage(page => page + 1)}>Más unidades</button>
+                  </div>
+                )}
                 <footer className="flex justify-end border-t border-slate-200 bg-slate-50 px-5 py-3">
                   <button
                     type="button"

@@ -1,4 +1,5 @@
 import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRouter } from './index';
@@ -15,6 +16,22 @@ import * as transferService from '../modules/logistics/services/transferService'
 
 vi.mock('../modules/logistics/services/transferService', () => ({
   listTransfers: vi.fn(), getTransferDetail: vi.fn(), createDirectTransfer: vi.fn(),
+}));
+
+vi.mock('../modules/sales/services/salesService', () => ({
+  listSales: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, limit: 20 }),
+  getSaleDetail: vi.fn(),
+  getSaleReceipt: vi.fn(),
+  createSale: vi.fn(),
+}));
+vi.mock('../modules/sales/services/thirdPartyPassService', () => ({
+  listThirdPartyPasses: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, limit: 20 }),
+  payThirdPartyPass: vi.fn(),
+}));
+vi.mock('../modules/sales/services/warrantyService', () => ({
+  listWarranties: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, limit: 20 }),
+  createWarranty: vi.fn(),
+  resolveWarrantyItem: vi.fn(),
 }));
 
 vi.mock('../modules/foundation/locations/components/LocationSelector', () => ({
@@ -341,4 +358,43 @@ it.each([ADMIN, VENDEDOR, TECNICO])('keeps existing component relationships cons
   renderAt('/inventory/components');
   expect(await screen.findByRole('heading', { name: 'Buscar equipo o pieza' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Acoplar componentes' })).not.toBeInTheDocument();
+});
+
+it.each([ADMIN, { ...ADMIN, role: 'ENCARGADO_ALMACEN' as const }])('navigates from merchandise inbound to billing companies without losing session for $role', async (sessionUser) => {
+  const user = userEvent.setup();
+  vi.mocked(locationService.listActiveLocations).mockResolvedValue([
+    { id: 'central', name: 'Principal', type: 'ALMACEN_CENTRAL', active: true, createdAt: '' },
+  ]);
+  useAuthStore.setState({ status: 'authenticated', user: sessionUser });
+  renderAt('/inventory/inbound');
+  const manageLink = await screen.findByRole('link', { name: 'Gestionar empresas de facturación' });
+  expect(manageLink).not.toHaveAttribute('target', '_blank');
+  await user.click(manageLink);
+  expect(await screen.findByRole('heading', { name: 'Empresas de facturación', level: 1 })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Registrar empresa de facturación' })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Iniciar sesión' })).not.toBeInTheDocument();
+});
+
+it.each([ADMIN, VENDEDOR, TECNICO])('blocks $role from opening /sales/new while allowing ENCARGADO_ALMACEN', async (sessionUser) => {
+  useAuthStore.setState({ status: 'authenticated', user: sessionUser });
+  renderAt('/sales/new');
+  expect(await screen.findByRole('heading', { name: 'Acceso denegado' })).toBeInTheDocument();
+});
+
+it('allows ENCARGADO_ALMACEN to open /sales/new and /sales/passes', async () => {
+  useAuthStore.setState({ status: 'authenticated', user: { ...ADMIN, role: 'ENCARGADO_ALMACEN' } });
+  renderAt('/sales/new');
+  expect(await screen.findByRole('heading', { name: 'Registrar venta' })).toBeInTheDocument();
+});
+
+it.each([VENDEDOR, TECNICO])('blocks $role from /sales/kits', async (sessionUser) => {
+  useAuthStore.setState({ status: 'authenticated', user: sessionUser });
+  renderAt('/sales/kits');
+  expect(await screen.findByRole('heading', { name: 'Acceso denegado' })).toBeInTheDocument();
+});
+
+it.each([ADMIN, { ...ADMIN, role: 'ENCARGADO_ALMACEN' as const }])('allows $role to open /sales/kits', async (sessionUser) => {
+  useAuthStore.setState({ status: 'authenticated', user: sessionUser });
+  renderAt('/sales/kits');
+  expect(await screen.findByRole('heading', { name: 'Kits de regalo' })).toBeInTheDocument();
 });

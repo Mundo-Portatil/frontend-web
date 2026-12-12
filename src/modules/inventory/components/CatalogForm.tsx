@@ -18,8 +18,7 @@ const TECHNICAL_FIELDS = [
 function initialFields(item?: CatalogItem): Record<string, string> {
   if (!item) return {};
   const fields: Record<string, string> = {
-    sku: item.sku, categoryId: item.categoryId,
-    basePrice: String(item.basePrice), minStockThreshold: String(item.minStockThreshold),
+    categoryId: item.categoryId, minStockThreshold: String(item.minStockThreshold),
   };
   for (const [key] of [...GENERAL_FIELDS, ...TECHNICAL_FIELDS]) fields[key] = item[key] ?? '';
   return fields;
@@ -28,6 +27,7 @@ function initialFields(item?: CatalogItem): Record<string, string> {
 interface CatalogFormProps {
   categories: Category[];
   initialItem?: CatalogItem;
+  hasPhysicalStock?: boolean;
   onSaved: () => void;
   /** Prepare a validated new model for a surrounding intake; does not write to the API. */
   onPrepare?: (payload: CreateCatalogInput) => void;
@@ -36,7 +36,7 @@ interface CatalogFormProps {
   onBusyChange?: (busy: boolean) => void;
 }
 
-export function CatalogForm({ categories, initialItem, onSaved, onPrepare, onTrackingChange, onCancel, onBusyChange }: CatalogFormProps) {
+export function CatalogForm({ categories, initialItem, hasPhysicalStock = false, onSaved, onPrepare, onTrackingChange, onCancel, onBusyChange }: CatalogFormProps) {
   const [fields, setFields] = useState<Record<string, string>>(() => initialFields(initialItem));
   const [serialized, setSerialized] = useState(initialItem?.isSerialized ?? true);
   const [secondHand, setSecondHand] = useState(initialItem?.isSecondHand ?? false);
@@ -52,14 +52,13 @@ export function CatalogForm({ categories, initialItem, onSaved, onPrepare, onTra
   // Categories have no reliable product-kind discriminator; optional details stay available to every model.
   const showTechnicalFields = true;
   const effectiveSecondHand = editing ? secondHand : serialized && secondHand;
-  const showCatalogCode = editing || !onPrepare || !serialized;
+  const trackingLocked = editing && hasPhysicalStock;
 
   function changeTracking(next: boolean) {
-    if (editing || next === serialized) return;
+    if (trackingLocked || next === serialized) return;
     setSerialized(next);
-    setSecondHand(false);
+    if (!editing) setSecondHand(false);
     setError(null);
-    if (onPrepare && next) setFields((current) => ({ ...current, sku: '' }));
     onTrackingChange?.(next);
   }
 
@@ -76,21 +75,19 @@ export function CatalogForm({ categories, initialItem, onSaved, onPrepare, onTra
     event.preventDefault();
     if (sending.current || !['ADMIN', 'ENCARGADO_ALMACEN'].includes(useAuthStore.getState().user?.role ?? '')) return;
     setError(null);
-    const required = ['brand', 'model', 'categoryId', 'basePrice'];
+    const required = ['brand', 'model', 'categoryId'];
     const missing = required.find((key) => !(fields[key] ?? '').trim());
-    if (missing) return reject('Completa marca, modelo, categoría y precio base.', missing === 'basePrice' ? 'price' : missing);
+    if (missing) return reject('Completa marca, modelo y categoría.', missing);
     if (!unchangedCategory && !categories.some((category) => category.id === fields.categoryId && category.active)) {
       return reject('Selecciona una categoría activa.', 'categoryId');
     }
-    const price = Number(fields.basePrice);
     // The API requires an integer; zero is the neutral creation value for used models.
     const threshold = effectiveSecondHand && !editing ? 0 : Number(fields.minStockThreshold ?? '2');
-    if (!Number.isFinite(price) || price < 0) return reject('El precio y el umbral deben ser números mayores o iguales a cero.', 'price');
-    if (!Number.isFinite(threshold) || threshold < 0) return reject('El precio y el umbral deben ser números mayores o iguales a cero.', 'threshold');
+    if (!Number.isFinite(threshold) || threshold < 0) return reject('El umbral debe ser un número mayor o igual a cero.', 'threshold');
 
     const payload: CreateCatalogInput = {
-      ...(showCatalogCode && fields.sku?.trim() ? { sku: fields.sku.trim() } : {}), brand: fields.brand.trim(), model: fields.model.trim(),
-      categoryId: fields.categoryId, basePrice: price, minStockThreshold: threshold,
+      brand: fields.brand.trim(), model: fields.model.trim(),
+      categoryId: fields.categoryId, minStockThreshold: threshold,
       isSerialized: serialized, isSecondHand: effectiveSecondHand, active: true,
     };
     if (showTechnicalFields) {
@@ -115,7 +112,7 @@ export function CatalogForm({ categories, initialItem, onSaved, onPrepare, onTra
         }
       }
       if (fields.categoryId !== initialItem.categoryId) update.categoryId = fields.categoryId;
-      if (price !== initialItem.basePrice) update.basePrice = price;
+      if (serialized !== initialItem.isSerialized) update.isSerialized = serialized;
       if (!secondHand && threshold !== initialItem.minStockThreshold) update.minStockThreshold = threshold;
       if (secondHand !== initialItem.isSecondHand) update.isSecondHand = secondHand;
       if (active !== initialItem.active) update.active = active;
@@ -151,8 +148,8 @@ export function CatalogForm({ categories, initialItem, onSaved, onPrepare, onTra
   }
 
   return (
-    <section className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
-      <h2 ref={headingRef} tabIndex={-1} className="rounded text-lg font-semibold text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">{editing ? 'Editar producto' : onPrepare ? 'Datos del modelo nuevo' : 'Registrar producto'}</h2>
+    <section className={onPrepare ? 'min-w-0 pt-2' : 'min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5'}>
+      <h2 ref={headingRef} tabIndex={-1} className={onPrepare ? 'rounded text-base font-semibold text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500' : 'rounded text-lg font-semibold text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500'}>{editing ? 'Editar producto' : onPrepare ? 'Datos del modelo nuevo' : 'Registrar producto'}</h2>
       <p className="mt-1 text-sm text-slate-500">Datos del modelo. Las unidades se registran al ingresar mercancía.</p>
       {error && <div className="mt-3"><Notification kind="error">{error}</Notification></div>}
       <form ref={formRef} onSubmit={(event) => void submit(event)} noValidate className="mt-4">
@@ -171,11 +168,13 @@ export function CatalogForm({ categories, initialItem, onSaved, onPrepare, onTra
                   {categories.filter((category) => category.active).map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
                 </select>
               </div>
-              <div><label htmlFor="catalog-price" className={LABEL_CLASS}>Precio base (PEN) *</label><input id="catalog-price" name="basePrice" type="number" inputMode="decimal" min="0" step="any" required value={fields.basePrice ?? ''} onChange={(event) => field('basePrice', event.target.value)} className={TEXT_INPUT_CLASS} /></div>
-              {showCatalogCode && <div><label htmlFor="catalog-sku" className={LABEL_CLASS}>{editing ? 'Código de producto' : 'Código de producto (opcional)'}</label><input id="catalog-sku" name="sku" value={fields.sku ?? ''} readOnly={editing} onChange={(event) => field('sku', event.target.value)} className={TEXT_INPUT_CLASS} autoComplete="off" spellCheck={false} /></div>}
               {!editing && serialized && <div><label htmlFor="catalog-condition" className={LABEL_CLASS}>Condición</label><select id="catalog-condition" value={secondHand ? 'used' : 'new'} onChange={(event) => setSecondHand(event.target.value === 'used')} className={TEXT_INPUT_CLASS}><option value="new">Nuevo</option><option value="used">Segunda mano</option></select></div>}
               {!effectiveSecondHand && <div><label htmlFor="catalog-threshold" className={LABEL_CLASS}>Mínimo recomendado</label><input id="catalog-threshold" name="minStockThreshold" type="number" inputMode="decimal" min="0" step="any" value={fields.minStockThreshold ?? '2'} onChange={(event) => field('minStockThreshold', event.target.value)} className={TEXT_INPUT_CLASS} /></div>}
-              <div><label htmlFor="catalog-tracking" className={LABEL_CLASS}>Cómo registrar las unidades</label><select id="catalog-tracking" name="tracking" value={String(serialized)} disabled={editing} onChange={(event) => changeTracking(event.target.value === 'true')} className={TEXT_INPUT_CLASS}><option value="true">Una por una, con serie o código</option><option value="false">Agrupadas por cantidad</option></select></div>
+              <div>
+                <label htmlFor="catalog-tracking" className={LABEL_CLASS}>Cómo registrar las unidades</label>
+                <select id="catalog-tracking" name="tracking" value={String(serialized)} disabled={trackingLocked} onChange={(event) => changeTracking(event.target.value === 'true')} className={TEXT_INPUT_CLASS} aria-describedby={trackingLocked ? 'catalog-tracking-help' : undefined}><option value="true">Una por una, con serie o código</option><option value="false">Agrupadas por cantidad</option></select>
+                {trackingLocked && <p id="catalog-tracking-help" className="mt-1 text-xs text-slate-500">No se puede cambiar mientras existan existencias físicas.</p>}
+              </div>
               {(!onPrepare || editing) && <div className="grid min-w-0 gap-3 sm:col-span-2 lg:col-span-3 sm:grid-cols-2">
                 {editing && !onPrepare && <CheckboxField
                   id="catalog-second-hand"

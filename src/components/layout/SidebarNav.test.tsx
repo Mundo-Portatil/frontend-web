@@ -114,4 +114,14 @@ describe('SidebarNav inventory sections', () => {
     await user.keyboard('{Enter}');
     expect(screen.getByRole('link', { name: 'Productos y existencias' })).toHaveAttribute('aria-current', 'page');
   });
+
+  it.each<Role>(['ADMIN', 'ENCARGADO_ALMACEN', 'VENDEDOR', 'TECNICO'])('exposes Ventas navigation to %s while restricting Registrar venta to ENCARGADO_ALMACEN', async (role) => {
+    const user = userEvent.setup();
+    renderNavigation('/locations', { role });
+    await user.click(screen.getByRole('button', { name: 'Ventas' }));
+    expect(screen.getByRole('link', { name: 'Historial de ventas' })).toHaveAttribute('href', '/sales');
+    expect(screen.getByRole('link', { name: 'Garantías' })).toHaveAttribute('href', '/sales/warranties');
+    expect(screen.queryByRole('link', { name: 'Registrar venta' }) !== null).toBe(role === 'ENCARGADO_ALMACEN');
+    expect(screen.queryByRole('link', { name: 'Pases por pagar' }) !== null).toBe(role === 'ADMIN' || role === 'ENCARGADO_ALMACEN');
+  });
 });

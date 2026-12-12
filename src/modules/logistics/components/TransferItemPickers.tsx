@@ -1,8 +1,8 @@
 import { useCallback, useState, type FormEvent } from 'react';
-import { CatalogProductPicker, getAvailableSerials, listQuantityStock, type AvailableSerialItem, type CatalogItem, type HardwareItem } from '../../inventory';
+import { CatalogProductPicker, getAvailableSerials, type AvailableSerialItem, type CatalogItem, type HardwareItem } from '../../inventory';
 import { useBarcodeScanner } from '../../../hooks/useBarcodeScanner';
 import { LABEL_CLASS, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS, TEXT_INPUT_CLASS } from '../../../utils/formStyles';
-import { useOriginAvailability, useSerializedLookup } from '../hooks/useTransferResources';
+import { readOriginCompanyStocks, useOriginCompanyStocks, useSerializedLookup } from '../hooks/useTransferResources';
 import type { QuantityLine } from '../draftModels';
 
 export function QuantityItemPicker({
@@ -15,23 +15,26 @@ export function QuantityItemPicker({
   existing: QuantityLine[];
 }) {
   const [catalog, setCatalog] = useState<CatalogItem | null>(null);
+  const [companyId, setCompanyId] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [revision, setRevision] = useState(0);
-  const available = useOriginAvailability(originId, catalog?.id ?? '', revision);
-  const already = existing.find((line) => line.catalog.id === catalog?.id)?.quantity ?? 0;
+  const stock = useOriginCompanyStocks(originId, catalog?.id ?? '', revision);
+  const selectedStock = stock.rows?.find((row) => row.companyId === companyId);
+  const available = selectedStock?.quantity ?? null;
+  const already = existing.find((line) => line.catalog.id === catalog?.id && line.companyId === companyId)?.quantity ?? 0;
   const valid =
     catalog &&
+    companyId &&
     !catalog.isSerialized &&
     Number.isInteger(quantity) &&
     quantity > 0 &&
-    available.quantity !== null &&
-    quantity + already <= available.quantity;
+    available !== null &&
+    quantity + already <= available;
 
   const checkQuantityAvailability = useCallback(
     async (item: CatalogItem, locId: string, signal: AbortSignal) => {
-      const res = await listQuantityStock({ locationId: locId, catalogItemId: item.id, page: 1, limit: 1 }, signal);
-      const row = res.items.find((r) => r.locationId === locId && r.catalogId === item.id);
-      return row && row.quantity > 0 ? row.quantity : 0;
+      const rows = await readOriginCompanyStocks(locId, item.id, signal);
+      return rows.reduce((sum, row) => sum + row.quantity, 0);
     },
     [],
   );
@@ -47,9 +50,18 @@ export function QuantityItemPicker({
         serialized={false}
         locationId={originId}
         checkAvailability={checkQuantityAvailability}
-        onChange={() => setCatalog(null)}
-        onSelect={setCatalog}
+        onChange={() => { setCatalog(null); setCompanyId(''); }}
+        onSelect={(item) => { setCatalog(item); setCompanyId(''); }}
       />
+      {catalog && (
+        <label className="block max-w-md">
+          <span className={LABEL_CLASS}>Empresa de origen / RUC</span>
+          <select className={TEXT_INPUT_CLASS} value={companyId} onChange={(event) => setCompanyId(event.target.value)} disabled={!stock.rows?.length} required>
+            <option value="">{stock.rows ? 'Selecciona la empresa propietaria' : 'Consultando empresas…'}</option>
+            {stock.rows?.map((row) => <option key={row.companyId} value={row.companyId}>{row.companyName ?? 'Empresa registrada'}{row.companyRuc ? ` · RUC ${row.companyRuc}` : ''} · {row.quantity} disponibles</option>)}
+          </select>
+        </label>
+      )}
       <div className="flex flex-wrap items-end gap-2">
         <label className="w-36">
           <span className={LABEL_CLASS}>Cantidad a trasladar</span>
@@ -68,7 +80,7 @@ export function QuantityItemPicker({
           disabled={!valid}
           onClick={() => {
             if (valid && catalog) {
-              onAdd({ catalog, quantity, available: available.quantity });
+              onAdd({ catalog, companyId, companyName: selectedStock?.companyName ?? 'Empresa registrada', companyRuc: selectedStock?.companyRuc, quantity, available });
               setQuantity(1);
             }
           }}
@@ -87,10 +99,12 @@ export function QuantityItemPicker({
       </div>
       {catalog && (
         <p role="status" className="text-sm text-slate-600">
-          {available.error ||
-            (available.quantity === null
+          {stock.error ||
+            (stock.rows === null
               ? 'Consultando disponibilidad…'
-              : `Disponibles en origen: ${available.quantity}${already ? ` · En esta guía: ${already}` : ''}`)}
+              : !companyId
+                ? 'Selecciona la empresa de origen para ver su saldo.'
+                : `Disponibles en origen: ${available ?? 0}${already ? ` · En esta guía: ${already}` : ''}`)}
         </p>
       )}
     </section>
@@ -226,7 +240,7 @@ export function SerializedItemPicker({
                 </option>
                 {unselectedAvailable.map((s) => (
                   <option key={s.id} value={s.id}>
-                    {s.serialNumber}
+                    {s.serialNumber}{s.companyName ? ` · ${s.companyName}` : ''}{s.companyRuc ? ` · RUC ${s.companyRuc}` : ''}
                   </option>
                 ))}
               </select>

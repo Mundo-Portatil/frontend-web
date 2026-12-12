@@ -36,6 +36,8 @@ export const ACTION_LABELS: Record<string, string> = {
   INBOUND_QUANTITY_STOCK: 'Registró un ingreso de mercancía por cantidad',
   ADJUST_QUANTITY_STOCK: 'Corrigió las cantidades del inventario',
   DECREASE_QUANTITY_STOCK: 'Registró una salida de mercancía',
+  CREATE_GIFT_KIT: 'Creó un kit de regalo',
+  UPDATE_GIFT_KIT: 'Actualizó un kit de regalo',
 };
 
 /** Accepts `UPDATE_CATEGORY`, `update category` or `update-category`. */
