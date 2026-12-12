@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { ErrorState } from '../../../components/feedback/ErrorState';
@@ -33,6 +33,7 @@ function PassesWorkspace() {
   const [paidNotes, setPaidNotes] = useState('');
   const [payBusy, setPayBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
+  const payLockRef = useRef(false);
 
   useEffect(() => {
     let active = true;
@@ -72,12 +73,13 @@ function PassesWorkspace() {
     .reduce((sum, i) => sum + (i.passAgreedCost ?? 0), 0);
 
   async function confirmPay() {
-    if (!payingItem || payBusy) return;
+    if (!payingItem || payLockRef.current || payBusy) return;
     const cost = agreedCost.trim() ? Number(agreedCost) : undefined;
     if (cost !== undefined && (!Number.isFinite(cost) || cost < 0)) {
       setFeedback({ kind: 'error', message: 'El costo acordado debe ser mayor o igual a cero.' });
       return;
     }
+    payLockRef.current = true;
     setPayBusy(true);
     setFeedback(null);
     try {
@@ -93,6 +95,7 @@ function PassesWorkspace() {
     } catch (cause) {
       setFeedback({ kind: 'error', message: asAppError(cause).message });
     } finally {
+      payLockRef.current = false;
       setPayBusy(false);
     }
   }

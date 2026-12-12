@@ -3,6 +3,7 @@ import type { AxiosResponse, InternalAxiosRequestConfig } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearAccessToken } from '../../../config/authToken';
 import { useAuthStore } from '../../../stores/authStore';
+import { apiClient } from '../axiosInstance';
 import { errorResponseInterceptor } from './errorResponseInterceptor';
 
 function makeConfig(overrides: Partial<InternalAxiosRequestConfig> = {}): InternalAxiosRequestConfig {
@@ -95,6 +96,15 @@ describe('errorResponseInterceptor', () => {
     });
   });
 
+  it('maps ECONNABORTED timeout errors to a friendly cold-start Spanish message', async () => {
+    const timeoutErr = new AxiosError('timeout of 60000ms exceeded', 'ECONNABORTED', makeConfig());
+    await expect(errorResponseInterceptor(timeoutErr)).rejects.toEqual({
+      kind: 'network',
+      message:
+        'El servidor está tardando más de lo habitual en responder. Inténtalo nuevamente en unos segundos.',
+    });
+  });
+
   it('maps validation errors with an array message to a user-friendly message', async () => {
     await expect(
       errorResponseInterceptor(
@@ -167,5 +177,7 @@ describe('errorResponseInterceptor', () => {
       status: 409,
       message: 'Ya existe un registro con esos datos.',
     });
+
+    expect(apiClient.defaults.timeout).toBe(60000);
   });
 });

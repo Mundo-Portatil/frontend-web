@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuthStore } from '../../../stores/authStore';
@@ -109,5 +109,23 @@ describe('GiftKitsPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Desactivar' }));
     await waitFor(() => expect(updateGiftKit).toHaveBeenCalledWith('kit-1', { active: false }));
+  });
+
+  it('prevents duplicate submissions on fast double click when toggling or creating a gift kit', async () => {
+    let resolveToggle!: (value: typeof kitSample) => void;
+    vi.mocked(updateGiftKit).mockImplementation(
+      () => new Promise((resolve) => { resolveToggle = resolve; }),
+    );
+
+    render(<GiftKitsPage />);
+    const toggleBtn = await screen.findByRole('button', { name: 'Desactivar' });
+    fireEvent.click(toggleBtn);
+    fireEvent.click(toggleBtn);
+
+    expect(updateGiftKit).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole('button', { name: 'Procesando…' })).toBeDisabled();
+
+    resolveToggle({ ...kitSample, active: false });
+    expect(await screen.findByText(/desactivado\./i)).toBeInTheDocument();
   });
 });

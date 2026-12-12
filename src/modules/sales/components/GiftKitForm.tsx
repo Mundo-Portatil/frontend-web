@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { CheckboxField } from '../../../components/forms/CheckboxField';
 import { Notification } from '../../../components/notifications/Notification';
 import { asAppError } from '../../../services/api/errors';
@@ -51,6 +51,7 @@ export function GiftKitForm({ kit, onSaved, onBusyChange, onCancel }: GiftKitFor
   const [pendingQty, setPendingQty] = useState('1');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const busyLockRef = useRef(false);
 
   function addItem() {
     setError(null);
@@ -99,7 +100,7 @@ export function GiftKitForm({ kit, onSaved, onBusyChange, onCancel }: GiftKitFor
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy) return;
+    if (busyLockRef.current || busy) return;
     setError(null);
 
     const trimmedName = name.trim();
@@ -119,6 +120,7 @@ export function GiftKitForm({ kit, onSaved, onBusyChange, onCancel }: GiftKitFor
       return;
     }
 
+    busyLockRef.current = true;
     setBusy(true);
     onBusyChange?.(true);
     try {
@@ -143,6 +145,7 @@ export function GiftKitForm({ kit, onSaved, onBusyChange, onCancel }: GiftKitFor
     } catch (failure) {
       setError(asAppError(failure).message);
     } finally {
+      busyLockRef.current = false;
       setBusy(false);
       onBusyChange?.(false);
     }

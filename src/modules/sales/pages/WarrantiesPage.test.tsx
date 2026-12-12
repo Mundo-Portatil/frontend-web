@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -168,5 +168,110 @@ describe('WarrantiesPage', () => {
       }),
     );
     expect(await screen.findByText(/Unidad SN-DEFECTO resuelta/)).toBeInTheDocument();
+  });
+
+  it('prevents duplicate warranty submission on rapid double click and shows Procesando state', async () => {
+    vi.mocked(getSaleDetail).mockResolvedValue({
+      id: 'sale-1',
+      receiptType: 'BOLETA',
+      series: 'B001',
+      correlative: 1,
+      receiptNumber: 'B001-00000001',
+      companyId: 'comp-1',
+      companyName: 'Mundo Portátil S.A.C.',
+      companyRuc: '20601234567',
+      locationId: 'loc-central',
+      locationName: 'Almacén Central',
+      sellerUserId: 'u1',
+      sellerName: 'Luis',
+      registeredByUserId: 'enc-1',
+      registeredByName: 'Carlos',
+      customerDocType: 'SIN_DOC',
+      customerDocNumber: null,
+      customerName: 'Cliente Demo',
+      customerAddress: null,
+      paymentCondition: 'CONTADO',
+      observation: null,
+      taxableAmount: 2118.64,
+      igvAmount: 381.36,
+      totalAmount: 2500,
+      paymentMethod: 'EFECTIVO',
+      paymentBreakdown: null,
+      status: 'EMITIDA',
+      sunatStatus: 'PENDIENTE_ENVIO',
+      sunatHash: null,
+      originalSaleId: null,
+      voidReason: null,
+      voidedAt: null,
+      voidedByUserId: null,
+      itemsCount: 1,
+      createdAt: '',
+      updatedAt: '',
+      items: [
+        {
+          id: 'si-1',
+          sourceLocationId: 'loc-central',
+          sourceLocationName: 'Almacén Central',
+          itemId: 'hw-1',
+          quantityStockId: null,
+          catalogId: 'cat-1',
+          descriptionSnapshot: 'Lenovo LOQ',
+          serialNumberSnapshot: 'SN-100',
+          unitMeasure: 'UND',
+          quantity: 1,
+          unitPrice: 2500,
+          subtotal: 2500,
+          isGift: false,
+          isThirdPartyPass: false,
+          passOriginStore: null,
+          passBrand: null,
+          passModel: null,
+          passAgreedCost: null,
+          passPaid: false,
+          passPaidAt: null,
+          passPaidNotes: null,
+        },
+      ],
+    });
+    let resolveCreate!: (value: Awaited<ReturnType<typeof createWarranty>>) => void;
+    vi.mocked(createWarranty).mockImplementation(
+      () => new Promise((resolve) => { resolveCreate = resolve; }),
+    );
+
+    const user = userEvent.setup();
+    render(<MemoryRouter><WarrantiesPage /></MemoryRouter>);
+
+    await user.click(await screen.findByRole('button', { name: 'Registrar garantía' }));
+    await user.type(screen.getByLabelText('N° de comprobante o ID de venta *'), 'B001-00000001');
+    await user.click(screen.getByRole('button', { name: 'Buscar venta' }));
+    await user.type(await screen.findByLabelText('Motivo de la garantía *'), 'Falla');
+
+    const submitBtn = screen.getByRole('button', { name: 'Confirmar garantía' });
+    fireEvent.click(submitBtn);
+    fireEvent.click(submitBtn);
+
+    expect(createWarranty).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole('button', { name: 'Procesando…' })).toBeDisabled();
+
+    resolveCreate({
+      id: 'war-2',
+      code: 'GAR-000002',
+      type: 'DEVOLUCION_DINERO',
+      originalSaleId: 'sale-1',
+      originalReceiptNumber: 'B001-00000001',
+      replacementSaleId: null,
+      replacementReceiptNumber: null,
+      returnedHardwareItemId: 'hw-1',
+      returnedSerialNumber: 'SN-100',
+      reason: 'Falla',
+      refundAmount: 2500,
+      extraChargedAmount: 0,
+      processedByUserId: 'enc-1',
+      processedByName: 'Carlos',
+      locationId: 'loc-central',
+      locationName: 'Almacén Central',
+      createdAt: '',
+    });
+    expect(await screen.findByText('Garantía GAR-000002 registrada correctamente.')).toBeInTheDocument();
   });
 });

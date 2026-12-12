@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { CheckboxField } from '../../../components/forms/CheckboxField';
 import { Notification } from '../../../components/notifications/Notification';
 import { asAppError } from '../../../services/api/errors';
@@ -39,12 +39,17 @@ export function WarrantyCreatePanel({
   const [repReceiptType, setRepReceiptType] = useState<ReceiptType>('BOLETA');
   const [repPaymentMethod, setRepPaymentMethod] = useState<PaymentMethod>('EFECTIVO');
 
+  const [searchingSerial, setSearchingSerial] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const saleSearchLockRef = useRef(false);
+  const repLookupLockRef = useRef(false);
+  const submitLockRef = useRef(false);
 
   async function findSale(event: FormEvent) {
     event.preventDefault();
-    if (!searchTerm.trim()) return;
+    if (saleSearchLockRef.current || searching || !searchTerm.trim()) return;
+    saleSearchLockRef.current = true;
     setSearching(true);
     setError('');
     setSale(null);
@@ -63,12 +68,15 @@ export function WarrantyCreatePanel({
     } catch (cause) {
       setError(asAppError(cause).message);
     } finally {
+      saleSearchLockRef.current = false;
       setSearching(false);
     }
   }
 
   async function findReplacementSerial() {
-    if (!repSerialCode.trim()) return;
+    if (repLookupLockRef.current || searchingSerial || !repSerialCode.trim()) return;
+    repLookupLockRef.current = true;
+    setSearchingSerial(true);
     setError('');
     try {
       const unit = await lookupHardware(repSerialCode.trim()).catch(() => scanHardware(repSerialCode.trim()));
@@ -81,11 +89,15 @@ export function WarrantyCreatePanel({
       setRepLocationId(unit.locationId);
     } catch (cause) {
       setError(asAppError(cause).message);
+    } finally {
+      repLookupLockRef.current = false;
+      setSearchingSerial(false);
     }
   }
 
   async function submitWarranty() {
-    if (!sale || !returnedItemId || !locationId || !reason.trim() || busy) {
+    if (submitLockRef.current || busy) return;
+    if (!sale || !returnedItemId || !locationId || !reason.trim()) {
       setError('Selecciona el comprobante, equipo devuelto, sede y motivo.');
       return;
     }
@@ -97,6 +109,7 @@ export function WarrantyCreatePanel({
       }
     }
 
+    submitLockRef.current = true;
     setBusy(true);
     setError('');
     try {
@@ -136,6 +149,7 @@ export function WarrantyCreatePanel({
     } catch (cause) {
       setError(asAppError(cause).message);
     } finally {
+      submitLockRef.current = false;
       setBusy(false);
     }
   }
@@ -147,7 +161,7 @@ export function WarrantyCreatePanel({
     <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-5" aria-label="Registrar garantía">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold text-slate-900">Registrar operación de garantía</h2>
-        <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={onCancel}>Cerrar</button>
+        <button type="button" disabled={busy} className={SECONDARY_BUTTON_CLASS} onClick={onCancel}>Cerrar</button>
       </div>
 
       {error && <Notification kind="error">{error}</Notification>}
@@ -244,8 +258,8 @@ export function WarrantyCreatePanel({
                   <span className={LABEL_CLASS}>Serie de reemplazo *</span>
                   <input className={TEXT_INPUT_CLASS} value={repSerialCode} onChange={(e) => setRepSerialCode(e.target.value)} placeholder="Escanea o escribe serie" />
                 </label>
-                <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={() => void findReplacementSerial()}>
-                  Validar serie
+                <button type="button" disabled={searchingSerial || busy} className={SECONDARY_BUTTON_CLASS} onClick={() => void findReplacementSerial()}>
+                  {searchingSerial ? 'Validando…' : 'Validar serie'}
                 </button>
               </div>
               {repLabel && <p className="text-xs font-medium text-emerald-800">Seleccionado: {repLabel}</p>}

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { getAccessToken } from '../../../../config/authToken';
 import { asAppError } from '../../../../services/api/errors';
 import { useAuthStore } from '../../../../stores/authStore';
@@ -8,10 +8,13 @@ import { updateOwnProfile } from '../services/userService';
 export function useOwnProfile() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
+  const savingRef = useRef(false);
 
   async function save(payload: UpdateOwnProfileInput) {
+    if (savingRef.current) return false;
     const token = getAccessToken();
     const accountId = useAuthStore.getState().user?.id;
+    savingRef.current = true;
     setIsSubmitting(true);
     setFeedback(null);
     try {
@@ -25,6 +28,7 @@ export function useOwnProfile() {
       setFeedback({ kind: 'error', message: asAppError(error).message });
       return false;
     } finally {
+      savingRef.current = false;
       setIsSubmitting(false);
     }
   }

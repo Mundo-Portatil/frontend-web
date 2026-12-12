@@ -35,6 +35,7 @@ export function GiftKitsPage() {
   const [editing, setEditing] = useState<GiftKit | null>(null);
   const [saving, setSaving] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const toggleLockRef = useRef(false);
   const [message, setMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -100,7 +101,8 @@ export function GiftKitsPage() {
   }
 
   async function toggleActive(kit: GiftKit) {
-    if (togglingId || saving) return;
+    if (toggleLockRef.current || togglingId || saving) return;
+    toggleLockRef.current = true;
     setTogglingId(kit.id);
     setActionError(null);
     setMessage(null);
@@ -115,6 +117,7 @@ export function GiftKitsPage() {
     } catch (failure) {
       setActionError(asAppError(failure).message);
     } finally {
+      toggleLockRef.current = false;
       setTogglingId(null);
     }
   }
@@ -275,7 +278,7 @@ export function GiftKitsPage() {
                             <button
                               type="button"
                               className={SECONDARY_BUTTON_CLASS}
-                              disabled={saving || togglingId === kit.id}
+                              disabled={saving || Boolean(togglingId)}
                               onClick={() => startEdit(kit)}
                             >
                               Editar
@@ -283,10 +286,10 @@ export function GiftKitsPage() {
                             <button
                               type="button"
                               className={SECONDARY_BUTTON_CLASS}
-                              disabled={saving || togglingId === kit.id}
+                              disabled={saving || Boolean(togglingId)}
                               onClick={() => void toggleActive(kit)}
                             >
-                              {kit.active ? 'Desactivar' : 'Activar'}
+                              {togglingId === kit.id ? 'Procesando…' : kit.active ? 'Desactivar' : 'Activar'}
                             </button>
                           </div>
                         </td>

@@ -136,6 +136,17 @@ function toFriendlyBackendMessage(raw: string, kind: AppErrorKind): string {
   return trimmed;
 }
 
+const TIMEOUT_ERROR_MESSAGE =
+  'El servidor está tardando más de lo habitual en responder. Inténtalo nuevamente en unos segundos.';
+
+function isTimeoutAxiosError(error: { code?: string; message?: string }): boolean {
+  return (
+    error.code === 'ECONNABORTED' ||
+    error.code === 'ETIMEDOUT' ||
+    /timeout/i.test(error.message ?? '')
+  );
+}
+
 /**
  * Converts any thrown error (Axios or otherwise) into a typed AppError with a
  * Spanish, user-friendly message. Internal backend details are never exposed.
@@ -144,8 +155,11 @@ export function mapAxiosError(error: unknown): AppError {
   if (isAxiosError(error)) {
     const status = error.response?.status;
     if (status === undefined) {
-      // No response at all: network failure, timeout or aborted request.
-      return { kind: 'network', message: KIND_MESSAGES.network };
+      // No response at all: timeout, network failure, or aborted request.
+      return {
+        kind: 'network',
+        message: isTimeoutAxiosError(error) ? TIMEOUT_ERROR_MESSAGE : KIND_MESSAGES.network,
+      };
     }
     const kind = kindForStatus(status);
     const backendMessage = readBackendMessage(error.response?.data as BackendErrorPayload | undefined);

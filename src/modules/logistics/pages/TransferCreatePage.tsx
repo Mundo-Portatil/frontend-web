@@ -17,16 +17,18 @@ import { TransferReceipt } from '../components/TransferReceipt';
 function TransferCreateForm() {
   const [draft, dispatch] = useReducer(transferDraftReducer, undefined, emptyTransferDraft);
   const [reviewing, setReviewing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [validationError, setValidationError] = useState('');
   const resources = useTransferLocations();
   const creation = useCreateTransfer();
   const stock = useRefreshTransferStock();
   const refreshLock = useRef(false);
+  const confirmLock = useRef(false);
   const user = useAuthStore((state) => state.user);
   const owner = useRef(user?.id);
   const route = getTransferRoute(draft, resources.data);
   const hasLines = draft.serials.length > 0 || draft.quantities.length > 0;
-  const busy = creation.phase === 'submitting' || stock.loading;
+  const busy = creation.phase === 'submitting' || stock.loading || confirming;
   const frozen = busy || creation.phase === 'unknown';
   const centers = resources.data.filter((location) => location.active && location.type === 'ALMACEN_CENTRAL');
   const posts = resources.data.filter((location) => location.active && location.type === 'PUESTO');
@@ -61,19 +63,26 @@ function TransferCreateForm() {
 
   async function confirm() {
     // Read availability immediately before sending; the server remains authoritative.
-    if (!route || creation.phase === 'submitting') return;
-    const values = await stock.refresh(route.from.id, draft.quantities);
-    if (!values) return;
-    const checked = transferDraftReducer(draft, { type: 'availability', values });
-    dispatch({ type: 'availability', values });
-    const error = validateTransferDraft(checked, resources.data);
-    if (error) {
+    if (!route || confirmLock.current || creation.phase === 'submitting') return;
+    confirmLock.current = true;
+    setConfirming(true);
+    try {
+      const values = await stock.refresh(route.from.id, draft.quantities);
+      if (!values) return;
+      const checked = transferDraftReducer(draft, { type: 'availability', values });
+      dispatch({ type: 'availability', values });
+      const error = validateTransferDraft(checked, resources.data);
+      if (error) {
+        setReviewing(false);
+        setValidationError(error);
+        return;
+      }
+      await creation.submit(checked, resources.data);
       setReviewing(false);
-      setValidationError(error);
-      return;
+    } finally {
+      confirmLock.current = false;
+      setConfirming(false);
     }
-    await creation.submit(checked, resources.data);
-    setReviewing(false);
   }
 
   if (creation.receipt) {

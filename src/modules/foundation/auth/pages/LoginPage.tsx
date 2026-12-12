@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../../../stores/authStore';
@@ -53,10 +53,11 @@ export function LoginPage() {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<AppError | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (isSubmitting) {
+    if (submittingRef.current || isSubmitting) {
       return;
     }
 
@@ -68,19 +69,24 @@ export function LoginPage() {
       return;
     }
 
+    submittingRef.current = true;
     setIsSubmitting(true);
     setFormError(null);
 
-    const result = await login({ email: email.trim(), password });
+    try {
+      const result = await login({ email: email.trim(), password });
 
-    if (result.success) {
-      navigate(OPERATIVE_ROUTE, { replace: true });
-      return;
-    }
+      if (result.success) {
+        navigate(OPERATIVE_ROUTE, { replace: true });
+        return;
+      }
 
-    setIsSubmitting(false);
-    if (result.error) {
-      setFormError(result.error);
+      if (result.error) {
+        setFormError(result.error);
+      }
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
     }
   }
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { ErrorState } from '../../../components/feedback/ErrorState';
 import { LoadingState } from '../../../components/feedback/LoadingState';
@@ -30,6 +30,7 @@ export function WarrantyPendingUnitsPanel({
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; message: string } | null>(null);
+  const resolveLockRef = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -44,7 +45,7 @@ export function WarrantyPendingUnitsPanel({
   }, [revisionSignal, localRevision]);
 
   async function confirmResolve() {
-    if (!resolving || busy) return;
+    if (!resolving || resolveLockRef.current || busy) return;
     if (!notes.trim()) {
       setFeedback({ kind: 'error', message: 'Indica las notas de resolución.' });
       return;
@@ -53,6 +54,7 @@ export function WarrantyPendingUnitsPanel({
       setFeedback({ kind: 'error', message: 'Selecciona la sede de reingreso.' });
       return;
     }
+    resolveLockRef.current = true;
     setBusy(true);
     setFeedback(null);
     try {
@@ -72,6 +74,7 @@ export function WarrantyPendingUnitsPanel({
     } catch (cause) {
       setFeedback({ kind: 'error', message: asAppError(cause).message });
     } finally {
+      resolveLockRef.current = false;
       setBusy(false);
     }
   }
