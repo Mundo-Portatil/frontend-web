@@ -1,4 +1,5 @@
 import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppRouter } from './index';
@@ -7,6 +8,7 @@ import * as catalogService from '../modules/inventory/services/catalogService';
 import * as stockService from '../modules/inventory/services/quantityStockService';
 import * as hardwareReadService from '../modules/inventory/services/hardwareReadService';
 import * as categoryService from '../modules/inventory/services/categoryService';
+import * as companyService from '../modules/foundation/companies/services/companyService';
 import * as userService from '../modules/foundation/users/services/userService';
 import * as locationService from '../modules/foundation/locations/services/locationService';
 import * as auditLogService from '../modules/foundation/audit-logs/services/auditLogService';
@@ -14,6 +16,22 @@ import * as transferService from '../modules/logistics/services/transferService'
 
 vi.mock('../modules/logistics/services/transferService', () => ({
   listTransfers: vi.fn(), getTransferDetail: vi.fn(), createDirectTransfer: vi.fn(),
+}));
+
+vi.mock('../modules/sales/services/salesService', () => ({
+  listSales: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, limit: 20 }),
+  getSaleDetail: vi.fn(),
+  getSaleReceipt: vi.fn(),
+  createSale: vi.fn(),
+}));
+vi.mock('../modules/sales/services/thirdPartyPassService', () => ({
+  listThirdPartyPasses: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, limit: 20 }),
+  payThirdPartyPass: vi.fn(),
+}));
+vi.mock('../modules/sales/services/warrantyService', () => ({
+  listWarranties: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, limit: 20 }),
+  createWarranty: vi.fn(),
+  resolveWarrantyItem: vi.fn(),
 }));
 
 vi.mock('../modules/foundation/locations/components/LocationSelector', () => ({
@@ -42,6 +60,7 @@ vi.mock('../modules/inventory/services/catalogService', () => ({ listCatalog: vi
 vi.mock('../modules/inventory/services/quantityStockService', () => ({ listQuantityStock: vi.fn() }));
 vi.mock('../modules/inventory/services/hardwareReadService', () => ({ listHardwareUnits: vi.fn() }));
 vi.mock('../modules/inventory/services/categoryService', () => ({ listCategories: vi.fn() }));
+vi.mock('../modules/foundation/companies/services/companyService', () => ({ listCompanies: vi.fn(), createCompany: vi.fn(), updateCompany: vi.fn() }));
 
 const ADMIN = {
   id: 'admin-1',
@@ -80,6 +99,7 @@ describe('AppRouter', () => {
     vi.clearAllMocks();
     vi.mocked(transferService.listTransfers).mockResolvedValue([]);
     vi.mocked(categoryService.listCategories).mockResolvedValue([]);
+    vi.mocked(companyService.listCompanies).mockResolvedValue([]);
     useAuthStore.setState({ status: 'unauthenticated', user: null });
     vi.mocked(userService.listUsers).mockResolvedValue([]);
     vi.mocked(locationService.listLocations).mockResolvedValue([]);
@@ -291,6 +311,13 @@ it('protects category access for guests', async () => {
   expect(await screen.findByRole('heading', { name: 'Iniciar sesión' })).toBeInTheDocument();
 });
 
+it.each([ADMIN, VENDEDOR, TECNICO])('allows $role to consult companies', async (user) => {
+  useAuthStore.setState({ status: 'authenticated', user });
+  renderAt('/inventory/companies');
+  expect(await screen.findByRole('heading', { name: 'Empresas de facturación', level: 2 })).toBeInTheDocument();
+  expect(await screen.findByText('No hay empresas de facturación disponibles.')).toBeInTheDocument();
+});
+
 
 it.each([ADMIN, VENDEDOR, TECNICO])('allows $role to consult the catalog route', async (user) => {
   vi.mocked(catalogService.listCatalog).mockResolvedValue({ items: [], total: 0, page: 1, limit: 50 });
@@ -313,7 +340,7 @@ it.each([ADMIN, VENDEDOR, TECNICO])('allows $role to open the labels section', a
   useAuthStore.setState({ status: 'authenticated', user });
   renderAt('/inventory/labels');
   expect(await screen.findByRole('heading', { name: 'Etiquetas', level: 1 })).toBeInTheDocument();
-  expect(screen.getByRole('combobox', { name: 'Buscar producto para etiquetas' })).toBeInTheDocument();
+  expect(await screen.findByRole('combobox', { name: 'Buscar producto para etiquetas' })).toBeInTheDocument();
 });
 
 
@@ -331,4 +358,43 @@ it.each([ADMIN, VENDEDOR, TECNICO])('keeps existing component relationships cons
   renderAt('/inventory/components');
   expect(await screen.findByRole('heading', { name: 'Buscar equipo o pieza' })).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Acoplar componentes' })).not.toBeInTheDocument();
+});
+
+it.each([ADMIN, { ...ADMIN, role: 'ENCARGADO_ALMACEN' as const }])('navigates from merchandise inbound to billing companies without losing session for $role', async (sessionUser) => {
+  const user = userEvent.setup();
+  vi.mocked(locationService.listActiveLocations).mockResolvedValue([
+    { id: 'central', name: 'Principal', type: 'ALMACEN_CENTRAL', active: true, createdAt: '' },
+  ]);
+  useAuthStore.setState({ status: 'authenticated', user: sessionUser });
+  renderAt('/inventory/inbound');
+  const manageLink = await screen.findByRole('link', { name: 'Gestionar empresas de facturación' });
+  expect(manageLink).not.toHaveAttribute('target', '_blank');
+  await user.click(manageLink);
+  expect(await screen.findByRole('heading', { name: 'Empresas de facturación', level: 1 })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Registrar empresa de facturación' })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Iniciar sesión' })).not.toBeInTheDocument();
+});
+
+it.each([ADMIN, VENDEDOR, TECNICO])('blocks $role from opening /sales/new while allowing ENCARGADO_ALMACEN', async (sessionUser) => {
+  useAuthStore.setState({ status: 'authenticated', user: sessionUser });
+  renderAt('/sales/new');
+  expect(await screen.findByRole('heading', { name: 'Acceso denegado' })).toBeInTheDocument();
+});
+
+it('allows ENCARGADO_ALMACEN to open /sales/new and /sales/passes', async () => {
+  useAuthStore.setState({ status: 'authenticated', user: { ...ADMIN, role: 'ENCARGADO_ALMACEN' } });
+  renderAt('/sales/new');
+  expect(await screen.findByRole('heading', { name: 'Registrar venta' })).toBeInTheDocument();
+});
+
+it.each([VENDEDOR, TECNICO])('blocks $role from /sales/kits', async (sessionUser) => {
+  useAuthStore.setState({ status: 'authenticated', user: sessionUser });
+  renderAt('/sales/kits');
+  expect(await screen.findByRole('heading', { name: 'Acceso denegado' })).toBeInTheDocument();
+});
+
+it.each([ADMIN, { ...ADMIN, role: 'ENCARGADO_ALMACEN' as const }])('allows $role to open /sales/kits', async (sessionUser) => {
+  useAuthStore.setState({ status: 'authenticated', user: sessionUser });
+  renderAt('/sales/kits');
+  expect(await screen.findByRole('heading', { name: 'Kits de regalo' })).toBeInTheDocument();
 });

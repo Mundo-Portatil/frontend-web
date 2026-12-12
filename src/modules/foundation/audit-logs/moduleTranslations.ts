@@ -17,6 +17,7 @@ export const MODULE_LABELS: Record<string, string> = {
   catalog: 'Catálogo de productos',
   'hardware-items': 'Equipos y componentes',
   'quantity-stock': 'Inventario por cantidad',
+  'gift-kits': 'Kits de regalo',
 };
 
 /** Maps the labels and aliases typed in the filter to the API identifier. */
@@ -50,6 +51,9 @@ const MODULE_ALIASES: Record<string, string> = {
   'quantity-stock': 'quantity-stock',
   quantity_stock: 'quantity-stock',
   'inventario por cantidad': 'quantity-stock',
+  'gift-kits': 'gift-kits',
+  gift_kits: 'gift-kits',
+  'kits de regalo': 'gift-kits',
 };
 
 function normalizeModuleValue(value: string): string {

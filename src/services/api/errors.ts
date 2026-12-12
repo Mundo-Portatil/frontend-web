@@ -72,6 +72,81 @@ function kindForStatus(status: number): AppErrorKind {
   return 'unknown';
 }
 
+const GENERIC_ENGLISH_HTTP_MESSAGES = new Set([
+  'bad request',
+  'unauthorized',
+  'forbidden',
+  'not found',
+  'conflict',
+  'unprocessable entity',
+  'internal server error',
+  'bad gateway',
+  'service unavailable',
+  'gateway timeout',
+  'network error',
+]);
+
+function toFriendlyBackendMessage(raw: string, kind: AppErrorKind): string {
+  const trimmed = raw.trim();
+  const normalized = trimmed.toLowerCase();
+
+  if (!trimmed || GENERIC_ENGLISH_HTTP_MESSAGES.has(normalized)) {
+    return KIND_MESSAGES[kind];
+  }
+  if (/request failed with status code|network error|timeout of \d+ms|err_network/i.test(trimmed)) {
+    return KIND_MESSAGES[kind];
+  }
+  if (/must be a uuid/i.test(trimmed)) {
+    return 'Uno de los identificadores seleccionados no es válido.';
+  }
+  if (/should not exist/i.test(trimmed)) {
+    return 'Se enviaron datos adicionales no permitidos. Revisa el formulario.';
+  }
+  if (/should not be empty/i.test(trimmed)) {
+    return 'Completa todos los campos obligatorios.';
+  }
+  if (/must be an email/i.test(trimmed)) {
+    return 'Ingresa un correo electrónico válido.';
+  }
+  if (/must be an integer|must not be less than|must be a number|must be a positive/i.test(trimmed)) {
+    return 'Revisa los valores numéricos e inténtalo de nuevo.';
+  }
+  if (/must be one of the following values/i.test(trimmed)) {
+    return 'Selecciona una opción válida de la lista.';
+  }
+  if (/must contain at least|must be an array/i.test(trimmed)) {
+    return 'Agrega al menos un elemento válido antes de continuar.';
+  }
+  if (/must be a (string|boolean)/i.test(trimmed)) {
+    return KIND_MESSAGES.validation;
+  }
+  if (/already exists/i.test(trimmed)) {
+    return 'Ya existe un registro con esos datos.';
+  }
+  if (/not found/i.test(trimmed)) {
+    return 'El registro solicitado no fue encontrado.';
+  }
+  if (/insufficient stock/i.test(trimmed)) {
+    return 'No hay suficiente stock disponible para completar la operación.';
+  }
+  if (/^(database|prisma|query|syntax|unexpected token|internal server|cannot read|typeerror|referenceerror)/i.test(trimmed)) {
+    return KIND_MESSAGES.server;
+  }
+
+  return trimmed;
+}
+
+const TIMEOUT_ERROR_MESSAGE =
+  'El servidor está tardando más de lo habitual en responder. Inténtalo nuevamente en unos segundos.';
+
+function isTimeoutAxiosError(error: { code?: string; message?: string }): boolean {
+  return (
+    error.code === 'ECONNABORTED' ||
+    error.code === 'ETIMEDOUT' ||
+    /timeout/i.test(error.message ?? '')
+  );
+}
+
 /**
  * Converts any thrown error (Axios or otherwise) into a typed AppError with a
  * Spanish, user-friendly message. Internal backend details are never exposed.
@@ -80,8 +155,11 @@ export function mapAxiosError(error: unknown): AppError {
   if (isAxiosError(error)) {
     const status = error.response?.status;
     if (status === undefined) {
-      // No response at all: network failure, timeout or aborted request.
-      return { kind: 'network', message: KIND_MESSAGES.network };
+      // No response at all: timeout, network failure, or aborted request.
+      return {
+        kind: 'network',
+        message: isTimeoutAxiosError(error) ? TIMEOUT_ERROR_MESSAGE : KIND_MESSAGES.network,
+      };
     }
     const kind = kindForStatus(status);
     const backendMessage = readBackendMessage(error.response?.data as BackendErrorPayload | undefined);
@@ -89,12 +167,11 @@ export function mapAxiosError(error: unknown): AppError {
       kind,
       status,
       // Validation and conflict-style messages from the contract are written
-      // for end users and add actionable context. Known statuses without a
-      // backend message and every server error use curated Spanish messages,
-      // so internal details are never exposed.
+      // for end users and add actionable context. Technical or English strings
+      // are mapped to business Spanish, and server errors use curated text.
       message:
         (kind === 'validation' || kind === 'unknown') && backendMessage
-          ? backendMessage
+          ? toFriendlyBackendMessage(backendMessage, kind)
           : KIND_MESSAGES[kind],
     };
   }

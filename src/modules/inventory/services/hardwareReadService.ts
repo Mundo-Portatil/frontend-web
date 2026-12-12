@@ -4,9 +4,12 @@ import type { HardwareLifecycle, HardwareListQuery, HardwareListResult } from '.
 export interface AvailableSerialItem {
   id: string;
   serialNumber: string;
+  companyId?: string | null;
+  companyName?: string | null;
+  companyRuc?: string | null;
   catalogId: string;
   locationId: string;
-  salePrice: number | null;
+  purchasePrice: number | null;
   createdAt: string;
 }
 

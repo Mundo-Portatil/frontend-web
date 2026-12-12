@@ -3,7 +3,14 @@ export function createHidScanner(onCode: (code: string) => void) {
   let buffer = ''; let last = 0; let previous = ''; let emittedAt = 0;
   return (event: KeyboardEvent) => {
     const target = event.target as HTMLElement | null;
-    if (target?.closest('input, textarea, select, [contenteditable="true"]') || event.ctrlKey || event.altKey || event.metaKey || event.repeat) return;
+    const editingHost = target?.closest('[contenteditable]');
+    const editable = target?.closest('input, textarea, select')
+      || (editingHost && editingHost.getAttribute('contenteditable') !== 'false');
+    // Composition is text entry, never a scanner sequence. The legacy 229 value
+    // also covers Enter at composition boundaries in engines with different timing.
+    if (editable || event.isComposing || event.keyCode === 229 || event.ctrlKey || event.altKey || event.metaKey || event.repeat) {
+      buffer = ''; last = 0; return;
+    }
     const now = event.timeStamp;
     if (event.key === 'Enter') {
       const code = buffer; buffer = '';

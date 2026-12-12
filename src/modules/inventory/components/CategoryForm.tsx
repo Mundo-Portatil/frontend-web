@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { CheckboxField } from '../../../components/forms/CheckboxField';
 import { Notification } from '../../../components/notifications/Notification';
 import { asAppError } from '../../../services/api/errors';
@@ -13,10 +13,12 @@ export function CategoryForm({ category, onSaved, onCancel, onBusyChange }: { ca
   const [active, setActive] = useState(category?.active ?? true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const sendingRef = useRef(false);
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || !['ADMIN', 'ENCARGADO_ALMACEN'].includes(useAuthStore.getState().user?.role ?? '')) return;
+    if (sendingRef.current || busy || !['ADMIN', 'ENCARGADO_ALMACEN'].includes(useAuthStore.getState().user?.role ?? '')) return;
     if (!name.trim()) { setError('El nombre es obligatorio.'); return; }
+    sendingRef.current = true;
     setError(null); setBusy(true); onBusyChange(true);
     try {
       const payload = { name: name.trim(), description: description.trim(), active: category ? active : true };
@@ -25,7 +27,7 @@ export function CategoryForm({ category, onSaved, onCancel, onBusyChange }: { ca
       setName(''); setDescription(''); setActive(true);
       onSaved();
     } catch (reason) { setError(asAppError(reason).message); }
-    finally { setBusy(false); onBusyChange(false); }
+    finally { sendingRef.current = false; setBusy(false); onBusyChange(false); }
   }
   return <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
     <h2 className="text-lg font-semibold text-slate-900">{category ? 'Editar categoría' : 'Registrar categoría'}</h2>

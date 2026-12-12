@@ -7,12 +7,21 @@ import { CatalogProductPicker } from '../components/CatalogProductPicker';
 import { useLocationStore } from '../../../stores/locationStore';
 import { getBatchLabels, getModelLabels } from '../services/barcodeLabelService';
 import { listHardwareUnits } from '../services/hardwareReadService';
+import { listQuantityStock } from '../services/quantityStockService';
 import type { CatalogItem } from '../catalogModels';
 import type { HardwareItem, ItemStatus } from '../hardwareModels';
 
-const STATUS: Record<ItemStatus, string> = { EN_STOCK: 'Disponible', VENDIDO: 'Vendido', SEGUNDA_MANO_PENDIENTE: 'Pendiente de aprobación', EN_GARANTIA: 'En garantía', DE_BAJA: 'De baja' };
+interface StockCompanyOption {
+  companyId: string;
+  companyName: string;
+  companyRuc?: string;
+}
+
+const STATUS: Record<ItemStatus, string> = { EN_STOCK: 'Disponible', VENDIDO: 'Vendido', EN_GARANTIA: 'En garantía', DE_BAJA: 'De baja' };
 class LabelSelectionError extends Error {}
-type LabelData = { barcodeValue: string; title: string; specsSummary?: string; locationName?: string };
+type LabelData = { barcodeValue: string; title: string; specsSummary?: string; locationName?: string; ingressDate?: string | null; hardwareItemId?: string; entryDate?: string; companyName?: string | null };
+type SelectedUnit = { serialNumber: string; createdAt: string };
+const LABEL_SIZE = { widthMm: 90, heightMm: 29 } as const;
 
 export function InventoryLabelsPage() {
   const [model, setModel] = useState<CatalogItem | null>(null);
@@ -28,14 +37,14 @@ export function InventoryLabelsPage() {
 
 function LabelSelection({ model, locationId, locationName }: { model: CatalogItem; locationId?: string; locationName?: string }) {
   const [copies, setCopies] = useState('1');
-  const [layout, setLayout] = useState<'compact' | 'small'>('compact');
+  const [companyId, setCompanyId] = useState('');
+  const [stockCompanies, setStockCompanies] = useState<StockCompanyOption[]>([]);
   const [units, setUnits] = useState<HardwareItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [serialSearch, setSerialSearch] = useState('');
   const [searchDraft, setSearchDraft] = useState('');
-  const [includeUnavailable, setIncludeUnavailable] = useState(false);
-  const [selected, setSelected] = useState<Record<string, string>>({});
+  const [selected, setSelected] = useState<Record<string, SelectedUnit>>({});
   const [labels, setLabels] = useState<LabelData[] | null>(null);
   const [previewSheets, setPreviewSheets] = useState<string[] | null>(null);
   const previewTrigger = useRef<HTMLButtonElement>(null);
@@ -48,7 +57,31 @@ function LabelSelection({ model, locationId, locationName }: { model: CatalogIte
   const sending = useRef(false);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  const query = { catalogItemId: model.id, ...(serialSearch ? { search: serialSearch } : {}), ...(locationId ? { locationId } : {}), ...(!includeUnavailable ? { status: 'EN_STOCK' as const } : {}), limit: 50 };
+  const query = { catalogItemId: model.id, ...(serialSearch ? { search: serialSearch } : {}), ...(locationId ? { locationId } : {}), status: 'EN_STOCK' as const, limit: 50 };
+
+  useEffect(() => {
+    if (model.isSerialized) return;
+    const controller = new AbortController();
+    void listQuantityStock({ catalogItemId: model.id, ...(locationId ? { locationId } : {}), limit: 100 }, controller.signal)
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        const seen = new Map<string, StockCompanyOption>();
+        for (const row of data?.items ?? []) {
+          if (row.companyId && row.quantity > 0 && !seen.has(row.companyId)) {
+            seen.set(row.companyId, {
+              companyId: row.companyId,
+              companyName: row.companyName ?? 'Empresa registrada',
+              companyRuc: row.companyRuc,
+            });
+          }
+        }
+        setStockCompanies([...seen.values()]);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setStockCompanies([]);
+      });
+    return () => controller.abort();
+  }, [model.id, model.isSerialized, locationId]);
 
   useEffect(() => {
     if (!model.isSerialized) return;
@@ -57,15 +90,15 @@ function LabelSelection({ model, locationId, locationName }: { model: CatalogIte
     setLoading(true);
     setUnits([]);
     setError(null);
-    void listHardwareUnits({ catalogItemId: model.id, ...(serialSearch ? { search: serialSearch } : {}), ...(locationId ? { locationId } : {}), ...(!includeUnavailable ? { status: 'EN_STOCK' as const } : {}), page, limit: 50 }, controller.signal)
+    void listHardwareUnits({ catalogItemId: model.id, ...(serialSearch ? { search: serialSearch } : {}), ...(locationId ? { locationId } : {}), status: 'EN_STOCK' as const, page, limit: 50 }, controller.signal)
       .then((data) => { if (!controller.signal.aborted) { setUnits(data.items); setTotal(data.total); } })
       .catch((failure: unknown) => { if (!controller.signal.aborted) setError(failure instanceof LabelSelectionError ? failure.message : asAppError(failure).message); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [model.id, model.isSerialized, locationId, page, includeUnavailable, revision, serialSearch]);
+  }, [model.id, model.isSerialized, locationId, page, revision, serialSearch]);
 
   function toggle(item: HardwareItem) {
-    setSelected((current) => { const next = { ...current }; if (next[item.id]) delete next[item.id]; else next[item.id] = item.serialNumber; return next; });
+    setSelected((current) => { const next = { ...current }; if (next[item.id]) delete next[item.id]; else next[item.id] = { serialNumber: item.serialNumber, createdAt: item.createdAt }; return next; });
     setLabels(null); clearPreview();
   }
 
@@ -73,13 +106,13 @@ function LabelSelection({ model, locationId, locationName }: { model: CatalogIte
     if (sending.current || loading) return;
     sending.current = true; setBusy(true); setError(null);
     try {
-      const all: Record<string, string> = {};
+      const all: Record<string, SelectedUnit> = {};
       let nextPage = 1;
       let loaded = 0;
       while (true) {
         const data = await listHardwareUnits({ ...query, page: nextPage });
         if (!mounted.current) return;
-        for (const item of data.items) all[item.id] = item.serialNumber;
+        for (const item of data.items) all[item.id] = { serialNumber: item.serialNumber, createdAt: item.createdAt };
         loaded += data.items.length;
         if (loaded >= data.total) break;
         if (!data.items.length) throw new LabelSelectionError('No se pudieron cargar todas las unidades. Intenta nuevamente.');
@@ -94,27 +127,48 @@ function LabelSelection({ model, locationId, locationName }: { model: CatalogIte
     if (sending.current) return;
     setError(null);
     const count = Number(copies);
+    const dimensions = LABEL_SIZE;
     if (!model.isSerialized && (!copies.trim() || !Number.isSafeInteger(count) || count < 1 || count > 100)) { setError('Indica entre 1 y 100 copias.'); return; }
     if (model.isSerialized && !Object.keys(selected).length) { setError('Selecciona al menos una unidad.'); return; }
     sending.current = true; setBusy(true);
     try {
       const data = labels ?? (model.isSerialized
         ? await getBatchLabels(Object.keys(selected))
-        : await getModelLabels({ catalogId: model.id, copies: count, ...(locationId ? { locationId } : {}) }));
+        : await getModelLabels({
+            catalogId: model.id,
+            copies: count,
+            ...(locationId ? { locationId } : {}),
+            ...(companyId ? { companyId } : {}),
+          }));
       if (!mounted.current) return;
       if (!data.length) throw new LabelSelectionError('No se recibieron etiquetas. Intenta nuevamente.');
-      if (model.isSerialized && (!data.every((label) => 'hardwareItemId' in label && Object.hasOwn(selected, String(label.hardwareItemId)) && label.barcodeValue === selected[String(label.hardwareItemId)]) || data.length !== Object.keys(selected).length || new Set(data.map((label) => 'hardwareItemId' in label ? String(label.hardwareItemId) : '')).size !== data.length)) throw new LabelSelectionError('Las etiquetas recibidas no coinciden con las unidades seleccionadas.');
+      if (model.isSerialized && (!data.every((label) => 'hardwareItemId' in label && Object.hasOwn(selected, String(label.hardwareItemId)) && label.barcodeValue === selected[String(label.hardwareItemId)].serialNumber) || data.length !== Object.keys(selected).length || new Set(data.map((label) => 'hardwareItemId' in label ? String(label.hardwareItemId) : '')).size !== data.length)) throw new LabelSelectionError('Las etiquetas recibidas no coinciden con las unidades seleccionadas.');
       if (!model.isSerialized && (data.length !== count || !data.every((label) => label.barcodeValue === model.sku))) throw new LabelSelectionError('Las etiquetas recibidas no coinciden con el producto y las copias solicitadas.');
-      // Preserve validated data when a format or popup fails; changing the
-      // print format must not request another label batch from the server.
-      setLabels(data);
+      // Preserve validated data when a popup fails to avoid repeating the request.
+      const title = model.brand.trim() || 'Producto';
+      const printable = data.map((label) => ({
+        ...label,
+        companyName: label.companyName ?? null,
+        ingressDate: label.entryDate ?? (model.isSerialized && 'hardwareItemId' in label && label.hardwareItemId
+          ? selected[label.hardwareItemId]?.createdAt
+          : undefined),
+        title,
+        reference: model.model.trim(),
+        ...(model.isSerialized ? { serialNumber: label.barcodeValue } : {}),
+      }));
+      setLabels(printable);
+      if (printable.some(label => !label.ingressDate)) {
+        throw new LabelSelectionError(model.isSerialized
+          ? 'No se pueden generar las etiquetas: falta la fecha original de registro de una o más unidades seleccionadas.'
+          : 'No se pueden generar las etiquetas: el servicio no proporcionó la fecha de ingreso para el producto y la ubicación seleccionados.');
+      }
       const printer = await import('../../../services/printer/labelPdfService');
       if (!mounted.current) return;
       try {
-        if (action === 'download') printer.downloadLabelsPdf(data, undefined, { layout });
+        if (action === 'download') printer.downloadLabelsPdf(printable, undefined, dimensions);
         else {
           printSheets.current = printer.printLabelSheets;
-          setPreviewSheets(printer.createLabelsPreviewPages(data, { layout }));
+          setPreviewSheets(printer.createLabelsPreviewPages(printable, dimensions));
         }
       }
       catch (failure) { throw new LabelSelectionError(failure instanceof Error ? failure.message : 'No se pudo generar el PDF. Intenta nuevamente.'); }
@@ -142,7 +196,7 @@ function LabelSelection({ model, locationId, locationName }: { model: CatalogIte
         {serialSearch && <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={() => { setSearchDraft(''); setSerialSearch(''); setPage(1); }}>Ver todas las series</button>}
       </form>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <label className="flex min-h-10 items-center gap-2 text-sm text-slate-600"><input type="checkbox" checked={includeUnavailable} onChange={(event) => { setIncludeUnavailable(event.target.checked); setPage(1); setSelected({}); setLabels(null); clearPreview(); }} />Incluir unidades vendidas y otros estados para reimprimir</label>
+
         {!loading && units.length > 0 && <div className="flex flex-wrap gap-2"><button type="button" className={SECONDARY_BUTTON_CLASS} onClick={() => void selectAll()}>{serialSearch ? 'Seleccionar resultados' : 'Seleccionar todas'} ({total})</button><button type="button" className={SECONDARY_BUTTON_CLASS} disabled={!Object.keys(selected).length} onClick={() => { setSelected({}); setLabels(null); clearPreview(); }}>Limpiar selección</button></div>}
       </div>
       {loading ? <p role="status">Cargando unidades…</p> : error && !units.length ? <button className={SECONDARY_BUTTON_CLASS} onClick={() => setRevision((value) => value + 1)}>Reintentar</button> : <>
@@ -151,9 +205,35 @@ function LabelSelection({ model, locationId, locationName }: { model: CatalogIte
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500"><span>Página {page} · {total} unidades</span><div className="flex gap-2"><button type="button" className={SECONDARY_BUTTON_CLASS} disabled={page === 1} onClick={() => setPage((value) => value - 1)}>Anterior</button><button type="button" className={SECONDARY_BUTTON_CLASS} disabled={page * 50 >= total} onClick={() => setPage((value) => value + 1)}>Siguiente</button></div></div>
         </>}
       </>}
-    </fieldset> : <div className="max-w-xs"><label htmlFor="label-copies" className={LABEL_CLASS}>Número de copias</label><input id="label-copies" type="number" min="1" max="100" step="1" inputMode="numeric" disabled={busy} value={copies} onChange={(event) => { setCopies(event.target.value); setLabels(null); clearPreview(); }} className={TEXT_INPUT_CLASS} /></div>}
+    </fieldset> : (
+      <div className="grid max-w-2xl gap-3 sm:grid-cols-2">
+        <div className="max-w-xs">
+          <label htmlFor="label-copies" className={LABEL_CLASS}>Número de copias</label>
+          <input id="label-copies" type="number" min="1" max="100" step="1" inputMode="numeric" disabled={busy} value={copies} onChange={(event) => { setCopies(event.target.value); setLabels(null); clearPreview(); }} className={TEXT_INPUT_CLASS} />
+        </div>
+        {stockCompanies.length > 1 && (
+          <div className="min-w-0">
+            <label htmlFor="label-company" className={LABEL_CLASS}>Empresa de facturación (opcional)</label>
+            <select
+              id="label-company"
+              disabled={busy}
+              value={companyId}
+              onChange={(event) => { setCompanyId(event.target.value); setLabels(null); clearPreview(); setError(null); }}
+              className={TEXT_INPUT_CLASS}
+            >
+              <option value="">Último ingreso registrado</option>
+              {stockCompanies.map((company) => (
+                <option key={company.companyId} value={company.companyId}>
+                  {company.companyName}{company.companyRuc ? ` · RUC ${company.companyRuc}` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+      </div>
+    )}
     <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-end sm:justify-between">
-      <div className="min-w-0 sm:max-w-sm"><label htmlFor="label-layout" className={LABEL_CLASS}>Formato de etiquetas</label><select id="label-layout" disabled={busy} value={layout} onChange={(event) => { setLayout(event.target.value as 'compact' | 'small'); clearPreview(); setError(null); }} className={TEXT_INPUT_CLASS}><option value="compact">Medianas · 93 × 30 mm (2 columnas)</option><option value="small">Pequeñas · 62 × 30 mm (3 columnas)</option></select></div>
+      <p className="text-sm text-slate-600">Etiqueta horizontal · 90 × 29 mm (lote completo en un PDF)</p>
       <div className="flex flex-wrap gap-2"><button ref={previewTrigger} type="button" disabled={busy || loading} onClick={() => void generate('preview')} className={SECONDARY_BUTTON_CLASS}>Vista previa</button><button type="button" disabled={busy || loading} onClick={() => void generate('download')} className={PRIMARY_BUTTON_CLASS}>{busy ? 'Preparando…' : 'Descargar PDF'}</button></div>
     </div>
     {previewSheets && <LabelPreviewDialog sheets={previewSheets} labels={labels ?? []} returnFocus={previewTrigger} onClose={clearPreview} onPrint={() => printSheets.current?.(previewSheets)} />}

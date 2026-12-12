@@ -1,8 +1,9 @@
-/** POST /inventory/barcode-labels/by-model, confirmed against refact/inventario. */
+/** POST /inventory/barcode-labels/by-model, updated for Fase 1.6 entryDate & optional companyId. */
 export interface ModelBarcodeLabelsInput {
   catalogId: string;
   copies: number;
   locationId?: string;
+  companyId?: string;
 }
 export interface ModelBarcodeLabel {
   catalogId: string;
@@ -10,7 +11,11 @@ export interface ModelBarcodeLabel {
   title: string;
   specsSummary: string;
   locationName: string;
-  price: number | null;
+  purchasePrice: number | null;
   copyNumber: number;
   totalCopies: number;
+  entryDate?: string;
+  companyId?: string | null;
+  companyName?: string | null;
+  companyRuc?: string | null;
 }

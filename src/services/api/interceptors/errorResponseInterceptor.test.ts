@@ -3,6 +3,7 @@ import type { AxiosResponse, InternalAxiosRequestConfig } from 'axios';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearAccessToken } from '../../../config/authToken';
 import { useAuthStore } from '../../../stores/authStore';
+import { apiClient } from '../axiosInstance';
 import { errorResponseInterceptor } from './errorResponseInterceptor';
 
 function makeConfig(overrides: Partial<InternalAxiosRequestConfig> = {}): InternalAxiosRequestConfig {
@@ -95,6 +96,15 @@ describe('errorResponseInterceptor', () => {
     });
   });
 
+  it('maps ECONNABORTED timeout errors to a friendly cold-start Spanish message', async () => {
+    const timeoutErr = new AxiosError('timeout of 60000ms exceeded', 'ECONNABORTED', makeConfig());
+    await expect(errorResponseInterceptor(timeoutErr)).rejects.toEqual({
+      kind: 'network',
+      message:
+        'El servidor está tardando más de lo habitual en responder. Inténtalo nuevamente en unos segundos.',
+    });
+  });
+
   it('maps validation errors with an array message to a user-friendly message', async () => {
     await expect(
       errorResponseInterceptor(
@@ -133,5 +143,41 @@ describe('errorResponseInterceptor', () => {
       status: 500,
       message: 'Error interno del servidor. Intenta nuevamente.',
     });
+  });
+
+  it('translates technical English validation and HTTP messages into business Spanish', async () => {
+    await expect(
+      errorResponseInterceptor(makeHttpError(400, { message: ['catalogId must be a UUID'] })),
+    ).rejects.toEqual({
+      kind: 'validation',
+      status: 400,
+      message: 'Uno de los identificadores seleccionados no es válido.',
+    });
+
+    await expect(
+      errorResponseInterceptor(makeHttpError(400, { message: ['property extraField should not exist'] })),
+    ).rejects.toEqual({
+      kind: 'validation',
+      status: 400,
+      message: 'Se enviaron datos adicionales no permitidos. Revisa el formulario.',
+    });
+
+    await expect(
+      errorResponseInterceptor(makeHttpError(400, { message: 'Bad Request' })),
+    ).rejects.toEqual({
+      kind: 'validation',
+      status: 400,
+      message: 'Datos inválidos. Revisa la información enviada.',
+    });
+
+    await expect(
+      errorResponseInterceptor(makeHttpError(409, { message: 'Catalog item already exists' })),
+    ).rejects.toEqual({
+      kind: 'unknown',
+      status: 409,
+      message: 'Ya existe un registro con esos datos.',
+    });
+
+    expect(apiClient.defaults.timeout).toBe(60000);
   });
 });

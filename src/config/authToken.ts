@@ -7,7 +7,9 @@
 const ACCESS_TOKEN_STORAGE_KEY = 'mp_access_token';
 
 export function getAccessToken(): string | null {
-  return sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY);
+  // Privacy settings can deny storage access; restoration must still finish.
+  try { return sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY); }
+  catch { return null; }
 }
 
 export function saveAccessToken(token: string): void {
@@ -15,5 +17,7 @@ export function saveAccessToken(token: string): void {
 }
 
 export function clearAccessToken(): void {
-  sessionStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY);
+  // Logout must clear the application state even if the browser denies storage.
+  try { sessionStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY); }
+  catch { /* No alternative persistence is used. */ }
 }

@@ -27,7 +27,7 @@ export function draftToInput(draft: TransferDraft, locations: Location[]): Creat
       ? { hardwareItemIds: draft.serials.map((s) => s.id) }
       : {}),
     ...(draft.quantities.length
-      ? { quantities: draft.quantities.map((l) => ({ catalogId: l.catalog.id, quantity: l.quantity })) }
+      ? { quantities: draft.quantities.map((l) => ({ catalogId: l.catalog.id, companyId: l.companyId, quantity: l.quantity })) }
       : {}),
     ...(draft.notes.trim() ? { notes: draft.notes.trim() } : {}),
   };

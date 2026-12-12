@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../../../stores/authStore';
@@ -53,10 +53,11 @@ export function LoginPage() {
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<AppError | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (isSubmitting) {
+    if (submittingRef.current || isSubmitting) {
       return;
     }
 
@@ -68,19 +69,24 @@ export function LoginPage() {
       return;
     }
 
+    submittingRef.current = true;
     setIsSubmitting(true);
     setFormError(null);
 
-    const result = await login({ email: email.trim(), password });
+    try {
+      const result = await login({ email: email.trim(), password });
 
-    if (result.success) {
-      navigate(OPERATIVE_ROUTE, { replace: true });
-      return;
-    }
+      if (result.success) {
+        navigate(OPERATIVE_ROUTE, { replace: true });
+        return;
+      }
 
-    setIsSubmitting(false);
-    if (result.error) {
-      setFormError(result.error);
+      if (result.error) {
+        setFormError(result.error);
+      }
+    } finally {
+      submittingRef.current = false;
+      setIsSubmitting(false);
     }
   }
 
@@ -90,7 +96,7 @@ export function LoginPage() {
         <header className="mb-8 flex flex-col items-center text-center">
           <BrandLogo height={44} tone="brand" />
           <p className="mt-4 text-sm font-semibold tracking-tight text-slate-900">
-            Mundo Portátil
+            Mundo Portátiles
           </p>
           <h1 className="mt-6 text-xl font-semibold text-slate-900">Iniciar sesión</h1>
           <p className="mt-1.5 text-sm text-slate-500">

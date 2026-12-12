@@ -186,7 +186,7 @@ export function AppLayout({ children }: { children?: ReactNode }) {
             <div className="flex min-w-0 flex-1 items-center gap-2.5 lg:flex-initial">
               <BrandLogo height={30} tone="white" variant="mark" />
               <div className="min-w-0">
-                <span className="block truncate text-base font-semibold text-white">Mundo Portátil</span>
+                <span className="block truncate text-base font-semibold text-white">Mundo Portátiles</span>
 
               </div>
             </div>
@@ -307,7 +307,7 @@ export function AppLayout({ children }: { children?: ReactNode }) {
               <div className="flex min-w-0 items-center gap-2">
                 <BrandLogo height={26} tone="brand" variant="mark" />
                 <span className="truncate text-base font-semibold text-slate-900">
-                  Mundo Portátil
+                  Mundo Portátiles
                 </span>
               </div>
               <button

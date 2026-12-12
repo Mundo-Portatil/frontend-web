@@ -19,6 +19,7 @@ describe('InventoryLayout', () => {
     const nav = screen.getByRole('navigation', { name: 'Secciones de inventario' });
     expect(within(nav).getAllByRole('link')).toHaveLength(3);
     expect(within(nav).getByRole('link', { name: 'Productos' })).toHaveAttribute('href', '/inventory/catalog');
+    expect(within(nav).queryByRole('link', { name: 'Empresas de facturación' })).not.toBeInTheDocument();
     expect(within(nav).getByRole('link', { name: 'Existencias por ubicación' })).toHaveAttribute('href', '/inventory/stock');
     expect(screen.queryByRole('link', { name: 'Ingresar mercancía' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Agregar cantidades' })).not.toBeInTheDocument();
@@ -43,6 +44,12 @@ describe('InventoryLayout', () => {
   it('shows labels as its own area without unrelated tabs', () => {
     renderAt('/inventory/labels');
     expect(screen.getByRole('heading', { name: 'Etiquetas' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Secciones de inventario' })).not.toBeInTheDocument();
+  });
+
+  it('shows billing companies as an independent area without product tabs', () => {
+    renderAt('/inventory/companies');
+    expect(screen.getByRole('heading', { name: 'Empresas de facturación' })).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: 'Secciones de inventario' })).not.toBeInTheDocument();
   });
 

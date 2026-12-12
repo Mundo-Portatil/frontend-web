@@ -12,7 +12,7 @@ const otherCategory = { ...category, id: 'other', name: 'Accesorios' };
 const laptop: CatalogItem = {
   id: 'laptop', sku: 'NB-X', name: 'Portátil X', brand: 'Marca', model: 'X1', categoryId: category.id,
   processor: 'Core i5', ramCapacity: '16 GB', storageCapacity: '512 GB', gpu: 'Integrada', screenSize: '15 pulgadas',
-  basePrice: 2500, minStockThreshold: 2, isSerialized: true, isSecondHand: false, active: true, createdAt: '',
+  minStockThreshold: 2, isSerialized: true, isSecondHand: false, active: true, createdAt: '',
 };
 beforeEach(() => {
   vi.resetAllMocks();
@@ -22,11 +22,9 @@ beforeEach(() => {
 });
 
 async function fillGeneral(user: ReturnType<typeof userEvent.setup>, categoryId: string) {
-  for (const [label, value] of [['Marca *', 'Marca'], ['Modelo *', 'X1'], ['Precio base (PEN) *', '100']]) {
+  for (const [label, value] of [['Marca *', 'Marca'], ['Modelo *', 'X1']]) {
     await user.type(screen.getByLabelText(label), value);
   }
-  const code = screen.queryByLabelText('Código de producto (opcional)');
-  if (code) await user.type(code, 'CODE-X');
   await user.selectOptions(screen.getByLabelText('Categoría *'), categoryId);
 }
 
@@ -41,7 +39,7 @@ it('creates a quantity product with technical fields optional and collapsed', as
   expect(screen.getByText('Características técnicas (opcional)')).toBeInTheDocument();
   expect(screen.getByLabelText('Procesador')).not.toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Crear producto' }));
-  expect(createCatalogItem).toHaveBeenCalledWith({ sku: 'CODE-X', brand: 'Marca', model: 'X1', categoryId: otherCategory.id, basePrice: 100, minStockThreshold: 2, isSerialized: false, isSecondHand: false, active: true });
+  expect(createCatalogItem).toHaveBeenCalledWith({ brand: 'Marca', model: 'X1', categoryId: otherCategory.id, minStockThreshold: 2, isSerialized: false, isSecondHand: false, active: true });
 });
 
 it('creates a laptop with technical values even when its optional section is closed before saving', async () => {
@@ -108,6 +106,27 @@ it('deactivates and reactivates a product from the edit form with an active-only
   expect(updateCatalogItem).toHaveBeenCalledWith(laptop.id, { active: true });
 });
 
+it('allows deactivating a product with physical stock and reactivating it later', async () => {
+  const user = userEvent.setup();
+  const first = render(<CatalogForm categories={[category]} initialItem={laptop} hasPhysicalStock onSaved={vi.fn()} />);
+  const activeCheckbox = screen.getByRole('checkbox', { name: 'Activo' });
+  expect(activeCheckbox).toBeChecked();
+  expect(activeCheckbox).toBeEnabled();
+  await user.click(activeCheckbox);
+  await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+  expect(updateCatalogItem).toHaveBeenCalledWith(laptop.id, { active: false });
+  first.unmount();
+
+  vi.mocked(updateCatalogItem).mockClear();
+  render(<CatalogForm categories={[category]} initialItem={{ ...laptop, active: false }} hasPhysicalStock onSaved={vi.fn()} />);
+  const inactiveCheckbox = screen.getByRole('checkbox', { name: 'Activo' });
+  expect(inactiveCheckbox).not.toBeChecked();
+  expect(inactiveCheckbox).toBeEnabled();
+  await user.click(inactiveCheckbox);
+  await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+  expect(updateCatalogItem).toHaveBeenCalledWith(laptop.id, { active: true });
+});
+
 it('does not send technical fields when editing a quantity product without technical values', async () => {
   const user = userEvent.setup();
   const quantityItem = { ...laptop, processor: null, ramCapacity: null, storageCapacity: null, gpu: null, screenSize: null, isSerialized: false };
@@ -126,26 +145,27 @@ it('prepares a model without name or SKU, leaving its code generation to the bac
   useAuthStore.setState((state) => ({ user: state.user ? { ...state.user, role: 'ENCARGADO_ALMACEN' } : null }));
   render(<CatalogForm categories={[category]} onSaved={vi.fn()} onPrepare={onPrepare} />);
   expect(screen.queryByLabelText(/Código de producto/)).not.toBeInTheDocument();
-  for (const [label, value] of [['Marca *', 'Acer'], ['Modelo *', 'Aspire 5'], ['Precio base (PEN) *', '1500']]) await user.type(screen.getByLabelText(label), value);
+  for (const [label, value] of [['Marca *', 'Acer'], ['Modelo *', 'Aspire 5']]) await user.type(screen.getByLabelText(label), value);
   await user.selectOptions(screen.getByLabelText('Categoría *'), category.id);
   await user.click(screen.getByRole('button', { name: 'Continuar con el ingreso' }));
-  expect(onPrepare).toHaveBeenCalledWith({ brand: 'Acer', model: 'Aspire 5', categoryId: category.id, basePrice: 1500, minStockThreshold: 2, isSerialized: true, isSecondHand: false, active: true });
+  expect(onPrepare).toHaveBeenCalledWith({ brand: 'Acer', model: 'Aspire 5', categoryId: category.id, minStockThreshold: 2, isSerialized: true, isSecondHand: false, active: true });
   expect(createCatalogItem).not.toHaveBeenCalled();
 });
 
-it('keeps the optional code for quantity tracking in a prepared model', async () => {
+it('hides the optional product code in prepared mode even for quantity tracking', async () => {
   const onPrepare = vi.fn();
   const user = userEvent.setup();
   render(<CatalogForm categories={[category]} onSaved={vi.fn()} onPrepare={onPrepare} />);
   await user.selectOptions(screen.getByLabelText('Cómo registrar las unidades'), 'false');
-  expect(screen.getByLabelText('Código de producto (opcional)')).toBeInTheDocument();
+  expect(screen.queryByLabelText(/Código de producto/)).not.toBeInTheDocument();
   await fillGeneral(user, category.id);
   await user.click(screen.getByRole('button', { name: 'Continuar con el ingreso' }));
-  expect(onPrepare).toHaveBeenCalledWith(expect.objectContaining({ sku: 'CODE-X', isSerialized: false }));
+  expect(onPrepare).toHaveBeenCalledWith(expect.objectContaining({ isSerialized: false }));
+  expect(onPrepare).toHaveBeenCalledWith(expect.not.objectContaining({ sku: expect.anything() }));
   expect(createCatalogItem).not.toHaveBeenCalled();
 });
 
-it('omits a previously entered code when switching a prepared model to serialized tracking', async () => {
+it('keeps omitting product code when switching a prepared model back to serialized tracking', async () => {
   const onPrepare = vi.fn();
   const user = userEvent.setup();
   render(<CatalogForm categories={[category]} onSaved={vi.fn()} onPrepare={onPrepare} />);
@@ -173,7 +193,7 @@ it('prepares second-hand components with individual tracking and a neutral thres
   expect(screen.getByLabelText('Cómo registrar las unidades')).toBeEnabled();
   expect(screen.getByLabelText('Cómo registrar las unidades').querySelectorAll('option')).toHaveLength(2);
   await user.click(screen.getByRole('button', { name: 'Continuar con el ingreso' }));
-  expect(onPrepare).toHaveBeenLastCalledWith(expect.objectContaining({ isSecondHand: true, isSerialized: true, minStockThreshold: 0, ramCapacity: '8 GB', basePrice: 100 }));
+  expect(onPrepare).toHaveBeenLastCalledWith(expect.objectContaining({ isSecondHand: true, isSerialized: true, minStockThreshold: 0, ramCapacity: '8 GB' }));
   await user.selectOptions(screen.getByLabelText('Condición'), 'new');
   expect(screen.getByLabelText('Mínimo recomendado')).toHaveValue(5);
   expect(screen.getByLabelText('Cómo registrar las unidades')).toHaveValue('true');

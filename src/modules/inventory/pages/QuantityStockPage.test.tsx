@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -19,7 +19,7 @@ vi.mock('../../foundation/locations/services/locationService', () => ({ listLoca
 const placeId = '123e4567-e89b-42d3-a456-426614174000';
 const productId = '223e4567-e89b-42d3-a456-426614174000';
 const categoryId = '323e4567-e89b-42d3-a456-426614174000';
-const stock = { id: 'stock', catalogId: productId, catalogBrand: 'Mouse', catalogModel: 'Logitech', catalogSku: 'M170', locationId: placeId, locationName: 'Almacén central', quantity: 2, costPrice: 10, salePrice: 20, minStockThreshold: 5, isLowStock: true, updatedAt: '2026-11-14T21:40:00Z' };
+const stock = { id: 'stock', catalogId: productId, catalogBrand: 'Mouse', catalogModel: 'Logitech', catalogSku: 'M170', locationId: placeId, locationName: 'Almacén central', quantity: 2, purchasePrice: 10, minStockThreshold: 5, isLowStock: true, updatedAt: '2026-11-14T21:40:00Z' };
 const session = { id: 'self', name: 'Ana', email: 'a@mp.pe', role: 'ADMIN' as const, active: true };
 beforeEach(() => {
   vi.resetAllMocks(); useAuthStore.setState({ status: 'authenticated', user: session });
@@ -28,6 +28,7 @@ beforeEach(() => {
   vi.mocked(listCategories).mockResolvedValue([{ id: categoryId, name: 'Accesorios', description: null, active: true, createdAt: '' }]);
   vi.mocked(listCatalog).mockResolvedValue({ items: [{ id: productId, name: 'Mouse Logitech', sku: 'M170', isSerialized: false, active: true } as CatalogItem], page: 1, limit: 50, total: 1 });
   vi.mocked(listHardwareUnits).mockResolvedValue({ items: [], total: 0, page: 1, limit: 50 });
+  vi.mocked(getCatalogDetail).mockResolvedValue({ item: { id: productId, isSerialized: false } as CatalogItem, categoryName: '', stockSummary: [], totalStockOverall: 2 });
 });
 describe('QuantityStockPage', () => {
   it.each(['ADMIN', 'VENDEDOR', 'TECNICO'] as const)('allows %s to consult and limits mutations to admin', async (role) => {
@@ -96,13 +97,13 @@ it('shows both serialized products and quantity products grouped by location and
     locationId: placeId,
     locationName: 'Almacén central',
     status: 'EN_STOCK' as const,
-    parentChassisId: null,
-    costPrice: 800,
-    salePrice: 1200,
+    purchasePrice: 800,
     createdAt: '2026-11-20T10:00:00Z',
     updatedAt: '2026-11-20T10:00:00Z',
   };
-  vi.mocked(listHardwareUnits).mockResolvedValue({ items: [serializedItem], total: 1, page: 1, limit: 50 });
+  vi.mocked(listHardwareUnits).mockResolvedValue({ items: [serializedItem], total: 51, page: 1, limit: 50 });
+  vi.mocked(service.listQuantityStock).mockResolvedValue({ items: [stock, { ...stock, id: 'serial-stock', catalogId: serializedItem.catalogId, catalogBrand: 'Lenovo', catalogModel: 'LOQ 15arp10', catalogSku: 'LEN-15', quantity: 1200 }], total: 2, page: 1, limit: 50 });
+  vi.mocked(getCatalogDetail).mockImplementation(async id => ({ item: { id, isSerialized: id === serializedItem.catalogId } as CatalogItem, categoryName: '', stockSummary: [], totalStockOverall: 1200 }));
   const user = userEvent.setup();
   render(<MemoryRouter><QuantityStockPage /></MemoryRouter>);
 
@@ -110,14 +111,22 @@ it('shows both serialized products and quantity products grouped by location and
   expect(await screen.findByText('Mouse Logitech')).toBeInTheDocument();
   expect(screen.getAllByText('Por cantidad').length).toBeGreaterThanOrEqual(1);
   expect(screen.getByText('Lenovo LOQ 15arp10')).toBeInTheDocument();
+  expect(screen.getByRole('cell', { name: '1200' })).toBeInTheDocument();
+  expect(listHardwareUnits).not.toHaveBeenCalled();
+  await waitFor(() => expect(screen.getAllByRole('button', { name: 'Ver unidades' })).toHaveLength(2));
   expect(screen.getAllByText('Por serie').length).toBeGreaterThanOrEqual(1);
 
-  // Verify units action without quantity inside the button
-  const viewUnitsBtn = screen.getByRole('button', { name: 'Ver unidades' });
+  // Verify units action on serialized row
+  const serialRow = screen.getByText('Lenovo LOQ 15arp10').closest('tr');
+  expect(serialRow).not.toBeNull();
+  const viewUnitsBtn = within(serialRow!).getByRole('button', { name: 'Ver unidades' });
   expect(viewUnitsBtn).toBeInTheDocument();
   await user.click(viewUnitsBtn);
   expect(screen.getByRole('dialog', { name: 'Unidades disponibles' })).toBeInTheDocument();
-  expect(screen.getByText('SN-LENOVO-01')).toBeInTheDocument();
+  expect(await screen.findByText('SN-LENOVO-01')).toBeInTheDocument();
+  expect(getCatalogDetail).toHaveBeenCalledTimes(2);
+  await user.click(screen.getByRole('button', { name: 'Más unidades' }));
+  await waitFor(() => expect(listHardwareUnits).toHaveBeenLastCalledWith({ catalogItemId: serializedItem.catalogId, locationId: placeId, status: 'EN_STOCK', page: 2, limit: 50 }, expect.any(AbortSignal)));
 
   // Close modal
   await user.click(screen.getByRole('button', { name: 'Cerrar' }));
@@ -125,12 +134,12 @@ it('shows both serialized products and quantity products grouped by location and
 
   // Filter by control type: Por serie
   await user.click(screen.getByText('Más filtros'));
-  await user.selectOptions(screen.getByLabelText('Tipo de control'), 'SERIAL');
+  await user.selectOptions(screen.getByLabelText('Tipo de control (esta página)'), 'SERIAL');
   expect(screen.queryByText('Mouse Logitech')).not.toBeInTheDocument();
   expect(screen.getByText('Lenovo LOQ 15arp10')).toBeInTheDocument();
 
   // Filter by control type: Por cantidad
-  await user.selectOptions(screen.getByLabelText('Tipo de control'), 'QUANTITY');
+  await user.selectOptions(screen.getByLabelText('Tipo de control (esta página)'), 'QUANTITY');
   expect(screen.getByText('Mouse Logitech')).toBeInTheDocument();
   expect(screen.queryByText('Lenovo LOQ 15arp10')).not.toBeInTheDocument();
 });
@@ -142,9 +151,7 @@ it('correctly resolves real brand, model, SKU and price for serialized products 
     catalogId: 'cat-laptop-loq',
     locationId: placeId,
     status: 'EN_STOCK' as const,
-    parentChassisId: null,
-    costPrice: 900,
-    salePrice: 1500,
+    purchasePrice: 900,
     createdAt: '2026-11-21T10:00:00Z',
     updatedAt: '2026-11-21T10:00:00Z',
   };
@@ -175,10 +182,94 @@ it('correctly resolves real brand, model, SKU and price for serialized products 
     totalStockOverall: 1,
   });
 
+  vi.mocked(service.listQuantityStock).mockResolvedValue({ items: [{ ...stock, catalogId: catalogDetailItem.id, catalogBrand: undefined, catalogModel: undefined, catalogSku: undefined }], total: 1, page: 1, limit: 50 });
   render(<MemoryRouter><QuantityStockPage /></MemoryRouter>);
 
   // Should display the enriched brand/model and SKU subtitle, avoiding "—" in code
   expect(await screen.findByText('Lenovo LOQ ARP9')).toBeInTheDocument();
   expect(screen.getByText('Código: LOQ-ARP9')).toBeInTheDocument();
   expect(screen.queryByRole('cell', { name: /Producto/ })).not.toBeInTheDocument();
+});
+
+it('does not claim empty stock when metadata needed by a local filter fails and can retry it', async () => {
+  vi.mocked(getCatalogDetail).mockRejectedValueOnce(new Error('Offline')).mockResolvedValue({ item: { id: productId, isSerialized: true } as CatalogItem, categoryName: '', stockSummary: [], totalStockOverall: 2 });
+  const user = userEvent.setup();
+  render(<MemoryRouter><QuantityStockPage /></MemoryRouter>);
+  await screen.findByText('No disponible');
+  expect(screen.getByRole('cell', { name: '2' })).toBeInTheDocument();
+  await user.click(screen.getByText('Más filtros'));
+  await user.selectOptions(screen.getByLabelText('Tipo de control (esta página)'), 'SERIAL');
+  expect(screen.getByText('No se pudieron comprobar todas las coincidencias.')).toBeInTheDocument();
+  expect(screen.queryByText('No hay existencias para estos filtros.')).not.toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Reintentar detalles' }));
+  expect(await screen.findByRole('cell', { name: '2' })).toBeInTheDocument();
+  expect(screen.queryByText('No se pudieron comprobar todas las coincidencias.')).not.toBeInTheDocument();
+  expect(getCatalogDetail).toHaveBeenCalledTimes(2);
+});
+
+it('resolves control type directly from GET /quantity-stock isSerialized without N+1 catalog detail calls', async () => {
+  const quantityRow = { ...stock, id: 'row-qty', catalogId: 'cat-qty', catalogBrand: 'Logitech', catalogModel: 'M170', catalogSku: 'MOU-1', isSerialized: false, quantity: 15 };
+  const serialRow = { ...stock, id: 'row-ser', catalogId: 'cat-ser', catalogBrand: 'Lenovo', catalogModel: 'LOQ 15', catalogSku: 'NB-1', isSerialized: true, quantity: 3 };
+  vi.mocked(service.listQuantityStock).mockResolvedValue({ items: [quantityRow, serialRow], total: 2, page: 1, limit: 50 });
+  const user = userEvent.setup();
+  render(<MemoryRouter><QuantityStockPage /></MemoryRouter>);
+
+  expect(await screen.findByText('Logitech M170')).toBeInTheDocument();
+  expect(screen.getByText('Lenovo LOQ 15')).toBeInTheDocument();
+  const tableRegion = screen.getByRole('region', { name: 'Listado de existencias' });
+  expect(within(tableRegion).getByText('Por cantidad')).toBeInTheDocument();
+  expect(within(tableRegion).getByText('Por serie')).toBeInTheDocument();
+  expect(getCatalogDetail).not.toHaveBeenCalled();
+
+  await user.click(screen.getByText('Más filtros'));
+  await user.selectOptions(screen.getByLabelText('Tipo de control (esta página)'), 'SERIAL');
+  expect(within(tableRegion).queryByText('Logitech M170')).not.toBeInTheDocument();
+  expect(within(tableRegion).getByText('Lenovo LOQ 15')).toBeInTheDocument();
+  expect(getCatalogDetail).not.toHaveBeenCalled();
+});
+
+it('shows only Ver unidades action for both serialized and quantity rows and displays lot breakdown for quantity products', async () => {
+  const quantityRow = {
+    ...stock,
+    id: 'row-qty',
+    catalogId: 'cat-qty',
+    catalogBrand: 'Logitech',
+    catalogModel: 'M170',
+    catalogSku: 'MOU-1',
+    isSerialized: false,
+    companyId: 'company-1',
+    companyName: 'Mundo Portátil S.A.C.',
+    companyRuc: '20601234567',
+    quantity: 15,
+    purchasePrice: 10,
+  };
+  const serialRow = {
+    ...stock,
+    id: 'row-ser',
+    catalogId: 'cat-ser',
+    catalogBrand: 'Lenovo',
+    catalogModel: 'LOQ 15',
+    catalogSku: 'NB-1',
+    isSerialized: true,
+    quantity: 3,
+  };
+  vi.mocked(service.listQuantityStock)
+    .mockResolvedValueOnce({ items: [quantityRow, serialRow], total: 2, page: 1, limit: 50 })
+    .mockResolvedValueOnce({ items: [quantityRow], total: 1, page: 1, limit: 100 });
+  const user = userEvent.setup();
+  render(<MemoryRouter><QuantityStockPage /></MemoryRouter>);
+
+  expect(await screen.findByText('Logitech M170')).toBeInTheDocument();
+  expect(screen.getByText('Lenovo LOQ 15')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Editar/i })).not.toBeInTheDocument();
+
+  const qtyTr = screen.getByText('Logitech M170').closest('tr');
+  expect(qtyTr).not.toBeNull();
+  await user.click(within(qtyTr!).getByRole('button', { name: 'Ver unidades' }));
+
+  const dialog = await screen.findByRole('dialog', { name: 'Unidades disponibles' });
+  expect(within(dialog).getByText(/Mundo Portátil S\.A\.C\./)).toBeInTheDocument();
+  expect(within(dialog).getByText('15 unid.')).toBeInTheDocument();
+  expect(within(dialog).getByText('Compra: S/ 10.00')).toBeInTheDocument();
+  expect(listHardwareUnits).not.toHaveBeenCalled();
 });

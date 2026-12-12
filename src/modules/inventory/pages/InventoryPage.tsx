@@ -12,7 +12,6 @@ import type { ItemStatus } from '../hardwareModels';
 const STATUS_LABELS: Record<ItemStatus, string> = {
   EN_STOCK: 'En stock',
   VENDIDO: 'Vendido',
-  SEGUNDA_MANO_PENDIENTE: 'Segunda mano pendiente',
   EN_GARANTIA: 'En garantía',
   DE_BAJA: 'De baja',
 };
@@ -20,7 +19,6 @@ const STATUS_LABELS: Record<ItemStatus, string> = {
 const STATUS_TONE: Record<ItemStatus, BadgeTone> = {
   EN_STOCK: 'success',
   VENDIDO: 'neutral',
-  SEGUNDA_MANO_PENDIENTE: 'warning',
   EN_GARANTIA: 'info',
   DE_BAJA: 'danger',
 };
@@ -60,38 +58,7 @@ function LegacyUnitLookup() {
                 {item.locationName ?? 'Ubicación no disponible'}
               </dd>
             </div>
-            <div>
-              <dt className="text-slate-500">Equipo al que pertenece</dt>
-              <dd className="mt-0.5 font-medium text-slate-900">
-                {item.parentChassis?.serialNumber ?? (item.parentChassisId ? 'Equipo asociado' : 'Sin equipo asociado')}
-              </dd>
-            </div>
           </dl>
-
-          <section aria-labelledby="hardware-components-heading" className="border-t border-slate-100 pt-4">
-            <h4 id="hardware-components-heading" className="font-semibold text-slate-900">
-              Componentes
-            </h4>
-            {!item.components?.length ? (
-              <p className="mt-2 text-sm text-slate-500">Sin componentes asociados.</p>
-            ) : (
-              <ul className="mt-2 divide-y divide-slate-100">
-                {item.components.map((child) => (
-                  <li
-                    key={child.id}
-                    className="flex flex-wrap items-center justify-between gap-3 py-2"
-                  >
-                    <span className="text-sm text-slate-700">
-                      {child.serialNumber} — {STATUS_LABELS[child.status]}
-                    </span>
-
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          {<Notification kind="warning">La asociación y separación de componentes está temporalmente deshabilitada. Puedes consultar las relaciones existentes.</Notification>}
         </article>
       );
 
