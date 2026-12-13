@@ -140,10 +140,27 @@ it('keeps header date and barcode footer inside the fixed 29 mm height', () => {
   expect(footerY).toBeLessThan(29 - 2.5);
 });
 
-it('requires a real ingress date and formats it as DD/MM/YYYY', () => {
+it('requires a real ingress date and formats ISO timestamps in Peru time (UTC-5) as DD/MM/YYYY', () => {
   expect(() => createLabelsPreviewPages([{ ...label, ingressDate: undefined }], size)).toThrow(/no proporcionó la fecha original de ingreso/);
   expect(() => createLabelsPreviewPages([{ ...label, ingressDate: '25/11/2026' }], size)).toThrow(/formato no válido/);
   expect(() => createLabelsPreviewPages([{ ...label, ingressDate: '2026-02-30' }], size)).toThrow(/formato no válido/);
+  expect(() => createLabelsPreviewPages([{ ...label, ingressDate: '2026-12-13T99:00:00Z' }], size)).toThrow(/formato no válido/);
+
+  // 2026-12-13T00:20:00Z is 2026-12-12 19:20 in America/Lima (UTC-5)
+  const lateEveningLima = createLabelsPreviewPages(
+    [{ ...label, title: 'lenovo', reference: 'LOQ 15AHP10', barcodeValue: 'MP2TG90N', serialNumber: 'MP2TG90N', companyName: 'Dante Huaman', ingressDate: '2026-12-13T00:20:00.000Z' }],
+    size,
+  )[0];
+  expect(lateEveningLima).toContain('MUNDO PORTÁTILES | DH');
+  expect(lateEveningLima).toContain('>12/12/2026</text>');
+  expect(lateEveningLima).not.toContain('13/12/2026');
+
+  // Pure calendar dates (YYYY-MM-DD) stay untouched
+  const dateOnly = createLabelsPreviewPages(
+    [{ ...label, ingressDate: '2026-12-12' }],
+    size,
+  )[0];
+  expect(dateOnly).toContain('>12/12/2026</text>');
 });
 
 it('fits the three reported MP codes on the 90 × 29 mm label', () => {
