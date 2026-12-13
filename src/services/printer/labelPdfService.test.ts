@@ -19,7 +19,8 @@ const label = {
   locationName: 'Central',
   purchasePrice: 9876,
 };
-const size = { widthMm: 90, heightMm: 29 };
+const size = { widthMm: 62, heightMm: 29 };
+const wideSize = { widthMm: 90, heightMm: 29 };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -44,7 +45,7 @@ it('encodes real Code 128 data and rejects unsupported identifiers or unconfirme
   expect(() => encodeLabelBarcode('')).toThrow(/vacío/);
   expect(() => encodeLabelBarcode('SERIE-💻')).toThrow(/compatibles/);
   expect(() => buildLabelsPdf([])).toThrow(/Selecciona/);
-  expect(() => buildLabelsPdf([label], { widthMm: 93, heightMm: 30 })).toThrow(/90 × 29 mm/);
+  expect(() => buildLabelsPdf([label], { widthMm: 93, heightMm: 30 })).toThrow(/62 × 29 mm/);
 });
 
 it('generates exactly one physical page per label, with clean codes and no A4 grid or prices', () => {
@@ -58,7 +59,7 @@ it('generates exactly one physical page per label, with clean codes and no A4 gr
     size,
   );
   expect(doc.getNumberOfPages()).toBe(17);
-  expect(doc.internal.pageSize.getWidth()).toBeCloseTo(90);
+  expect(doc.internal.pageSize.getWidth()).toBeCloseTo(62);
   expect(doc.internal.pageSize.getHeight()).toBeCloseTo(29);
   expect(new TextDecoder().decode(doc.output('arraybuffer'))).toMatch(/^%PDF-/);
   const content = (doc.internal as unknown as { pages: string[][] }).pages.flat().join('\n');
@@ -76,7 +77,7 @@ it('generates exactly one physical page per label, with clean codes and no A4 gr
 
 it('keeps barcode module width and quiet zones instead of shrinking long identifiers', () => {
   expect(() => buildLabelsPdf([{ ...label, barcodeValue: 'A'.repeat(90) }], size)).toThrow(/más ancho imprimible/);
-  expect(() => buildLabelsPdf([label], { widthMm: 20, heightMm: 40 })).toThrow(/90 × 29 mm/);
+  expect(() => buildLabelsPdf([label], { widthMm: 20, heightMm: 40 })).toThrow(/62 × 29 mm/);
   expect(() => buildLabelsPdf([{ ...label, title: 'Nombre '.repeat(40) }], size)).toThrow(/nombre/);
 });
 
@@ -86,7 +87,7 @@ it('renders MUNDO PORTÁTILES with company initials or alone without trailing se
     size,
   );
   expect(withCompany).toHaveLength(2);
-  expect(withCompany[0]).toContain('width="90mm" height="29mm" viewBox="0 0 90 29"');
+  expect(withCompany[0]).toContain('width="62mm" height="29mm" viewBox="0 0 62 29"');
   expect(withCompany[0]).toContain('MUNDO PORTÁTILES | ITT');
   expect(withCompany[0]).toContain('20/11/2026');
   expect(withCompany[0]).toContain('>SN-1234</text>');
@@ -163,18 +164,20 @@ it('requires a real ingress date and formats ISO timestamps in Peru time (UTC-5)
   expect(dateOnly).toContain('>12/12/2026</text>');
 });
 
-it('fits the three reported MP codes on the 90 × 29 mm label', () => {
+it('fits the three reported MP codes on both 62 × 29 mm (DK-1209) and 90 × 29 mm (DK-11201) labels', () => {
   const values = ['MP-20261120-AD04D9', 'MP-20261120-FC8BE3', 'MP-20261120-7D47FF'];
-  for (const value of values) {
-    const realLabel = { ...label, barcodeValue: value, serialNumber: value };
-    const pdf = buildLabelsPdf([realLabel], size);
-    expect(pdf.getNumberOfPages()).toBe(1);
-    expect(pdf.internal.pageSize.getWidth()).toBeCloseTo(90);
-    expect(pdf.internal.pageSize.getHeight()).toBeCloseTo(29);
-    const preview = createLabelsPreviewPages([realLabel], { widthMm: 90, heightMm: 29 })[0];
-    expect(preview).toContain('20/11/2026');
-    expect(preview).toContain(`>${value}</text>`);
-    expect(preview).not.toContain('S/N');
+  for (const currentSize of [size, wideSize]) {
+    for (const value of values) {
+      const realLabel = { ...label, barcodeValue: value, serialNumber: value };
+      const pdf = buildLabelsPdf([realLabel], currentSize);
+      expect(pdf.getNumberOfPages()).toBe(1);
+      expect(pdf.internal.pageSize.getWidth()).toBeCloseTo(currentSize.widthMm);
+      expect(pdf.internal.pageSize.getHeight()).toBeCloseTo(currentSize.heightMm);
+      const preview = createLabelsPreviewPages([realLabel], currentSize)[0];
+      expect(preview).toContain('20/11/2026');
+      expect(preview).toContain(`>${value}</text>`);
+      expect(preview).not.toContain('S/N');
+    }
   }
 });
 
@@ -187,20 +190,20 @@ it('keeps long product text and reports genuinely oversized barcode values', () 
     reference: '21KC0044US-CTO-6G',
     ingressDate: '2026-11-20',
   };
-  const preview = createLabelsPreviewPages([longLabel], { widthMm: 90, heightMm: 29 })[0];
+  const preview = createLabelsPreviewPages([longLabel], size)[0];
   expect(preview).toContain('Lenovo ThinkPad');
   expect(preview).toContain('Business Edition');
   expect(preview).toContain('21KC0044US-CTO-6G');
   expect(preview).toContain(`>${value}</text>`);
   expect(() =>
-    buildLabelsPdf([{ ...longLabel, barcodeValue: 'MP-' + 'A'.repeat(90), serialNumber: 'MP-' + 'A'.repeat(90) }], size),
+    buildLabelsPdf([{ ...longLabel, barcodeValue: 'MP-' + 'A'.repeat(90), serialNumber: 'MP-' + 'A'.repeat(90) }], wideSize),
   ).toThrow(/más ancho imprimible/);
 });
 
 it('preserves landscape media dimensions across multiple pages', () => {
   const doc = buildLabelsPdf([label, label], size);
   expect(doc.getNumberOfPages()).toBe(2);
-  expect(doc.internal.pageSize.getWidth()).toBeCloseTo(90);
+  expect(doc.internal.pageSize.getWidth()).toBeCloseTo(62);
   expect(doc.internal.pageSize.getHeight()).toBeCloseTo(29);
 });
 
@@ -237,7 +240,7 @@ it('prints preview pages at exact label dimensions after images load', async () 
   vi.spyOn(window, 'open').mockReturnValue(opened as unknown as Window);
   const sheets = createLabelsPreviewPages([label, label], size);
   printLabelSheets(sheets);
-  expect(opened.document.write).toHaveBeenCalledWith(expect.stringContaining('@page{size:90mm 29mm;margin:0}'));
+  expect(opened.document.write).toHaveBeenCalledWith(expect.stringContaining('@page{size:62mm 29mm;margin:0}'));
   expect(opened.document.write).toHaveBeenCalledWith(expect.stringContaining(encodeURIComponent(sheets[0])));
   expect(opened.print).not.toHaveBeenCalled();
   onLoad();
