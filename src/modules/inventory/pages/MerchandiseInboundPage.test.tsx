@@ -55,7 +55,7 @@ it('selects an existing model, reviews quantity and saves to the resolved centra
   const user = userEvent.setup();
   mount();
   await screen.findByText(/Destino: Principal/);
-  await selectCatalogProduct(user, 'Buscar modelo', 'Mouse · M170');
+  await selectCatalogProduct(user, 'Buscar modelo', 'Mouse');
   expect(screen.getByLabelText('Precio de compra (S/) *')).toBeRequired();
   await user.selectOptions(screen.getByLabelText('Empresa de facturación *'), company.id);
   await user.clear(screen.getByLabelText('Unidades *'));
@@ -98,7 +98,7 @@ it('sends separate quantities for two billing companies in one operation', async
   const user = userEvent.setup();
   mount();
   await screen.findByText(/Destino: Principal/);
-  await selectCatalogProduct(user, 'Buscar modelo', 'Mouse · M170');
+  await selectCatalogProduct(user, 'Buscar modelo', 'Mouse');
   await user.selectOptions(screen.getByLabelText('Empresa de facturación *'), company.id);
   await user.clear(screen.getByLabelText('Unidades *'));
   await user.type(screen.getByLabelText('Unidades *'), '20');
@@ -160,7 +160,7 @@ it('omits bulk controls and captures free-text normalized or empty colors per un
   const user = userEvent.setup();
   mount();
   await screen.findByText(/Destino: Principal/);
-  await selectCatalogProduct(user, 'Buscar modelo', 'Mouse · M170');
+  await selectCatalogProduct(user, 'Buscar modelo', 'Mouse');
   await user.clear(screen.getByLabelText('Cantidad que ingresa'));
   await user.type(screen.getByLabelText('Cantidad que ingresa'), '3');
 
@@ -234,7 +234,7 @@ it('preserves hidden series after reducing quantity and rejects missing or repea
   vi.mocked(listCatalog).mockResolvedValue({ items: [{ ...product, isSerialized: true }], total: 1, page: 1, limit: 50 });
   const user = userEvent.setup(); mount();
   await screen.findByText(/Destino: Principal/);
-  await selectCatalogProduct(user, 'Buscar modelo', 'Mouse · M170');
+  await selectCatalogProduct(user, 'Buscar modelo', 'Mouse');
   const quantity = screen.getByLabelText('Cantidad que ingresa');
   await user.clear(quantity); await user.type(quantity, '2');
   const unit1Serial = within(screen.getByRole('group', { name: 'Unidad 1' })).getByLabelText(/Número de serie \*/);

@@ -3,7 +3,7 @@ import { asAppError, type AppError } from '../../../services/api/errors';
 import { ErrorState } from '../../../components/feedback/ErrorState';
 import { SECONDARY_BUTTON_CLASS, TEXT_INPUT_CLASS, LABEL_CLASS } from '../../../utils/formStyles';
 import { listCatalog } from '../services/catalogService';
-import type { CatalogItem } from '../catalogModels';
+import { getCatalogPickerLabel, type CatalogItem } from '../catalogModels';
 
 interface CatalogProductPickerProps {
   id: string;
@@ -50,7 +50,11 @@ function searchParts(term: string): { serverTerm: string; words: string[] } {
 }
 
 function matchesWords(item: CatalogItem, words: string[]): boolean {
-  const searchable = normalizeSearch([item.brand, item.model, item.sku, item.processor].filter(Boolean).join(' '));
+  const searchable = normalizeSearch(
+    [item.brand, item.model, item.sku, item.processor, item.ramCapacity, item.storageCapacity]
+      .filter(Boolean)
+      .join(' '),
+  );
   return words.every((word) => searchable.includes(word));
 }
 
@@ -161,7 +165,7 @@ export function CatalogProductPicker({
   const choose = useCallback((item: CatalogItem) => {
     if (disabled) return;
     setSelected(item);
-    setSearch(`${item.name} · ${item.sku}`);
+    setSearch(getCatalogPickerLabel(item));
     setCommittedTerm(null);
     setActiveIndex(-1);
     onChange(item.id);
@@ -301,6 +305,7 @@ export function CatalogProductPicker({
           <ul id={`${id}-options`} role="listbox" aria-label={`Resultados de ${inputLabel.toLowerCase()}`} className={visibleOptions.length ? 'max-h-52 overflow-y-auto rounded-lg border border-slate-200 bg-white p-1' : undefined}>
             {visibleOptions.map((item, index) => {
               const stockCount = results.stockMap[item.id];
+              const optionLabel = getCatalogPickerLabel(item);
               return (
                 <li key={item.id} role="none">
                   <button
@@ -313,7 +318,7 @@ export function CatalogProductPicker({
                     onClick={() => choose(item)}
                     className={`w-full break-words rounded-md px-3 py-2 text-left text-sm text-slate-900 hover:bg-brand-50 ${activeIndex === index ? 'bg-brand-50 ring-1 ring-inset ring-brand-300' : ''}`}
                   >
-                    <span>{item.name} · {item.sku}{!item.active && !activeOnly ? ' (inactivo)' : ''}</span>
+                    <span>{optionLabel}{!item.active && !activeOnly ? ' (inactivo)' : ''}</span>
                     {stockCount !== undefined && (
                       <span className="ml-2 inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
                         {stockCount} disponible{stockCount === 1 ? '' : 's'}
@@ -331,7 +336,7 @@ export function CatalogProductPicker({
         {error ? <ErrorState error={error} onRetry={disabled ? undefined : () => setRevision((value) => value + 1)} />
           : busy && expanded ? <p role="status" className="text-sm text-slate-500">Buscando productos…</p>
           : expanded && !selected && !results.items.length ? <p role="status" className="text-sm text-slate-600">{emptyMessage}</p>
-          : selected ? <p role="status" className="sr-only">Seleccionado: {selected.name} · {selected.sku}</p> : null}
+          : selected ? <p role="status" className="sr-only">Seleccionado: {getCatalogPickerLabel(selected)}</p> : null}
       </div>
     </div>
   );

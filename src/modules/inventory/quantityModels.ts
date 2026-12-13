@@ -6,6 +6,11 @@ export interface QuantityStock {
   catalogBrand?: string;
   catalogModel?: string;
   catalogSku?: string;
+  catalogProcessor?: string | null;
+  catalogRamCapacity?: string | null;
+  catalogStorageCapacity?: string | null;
+  catalogGpu?: string | null;
+  catalogScreenSize?: string | null;
   isSerialized?: boolean;
   companyId?: string;
   companyName?: string;

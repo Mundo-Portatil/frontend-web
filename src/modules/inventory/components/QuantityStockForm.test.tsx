@@ -40,7 +40,7 @@ beforeEach(() => {
   vi.mocked(listHardwareUnits).mockResolvedValue({ items: [], total: 0, page: 1, limit: 50 });
 });
 
-async function selectProduct(label = 'Producto por cantidad', text = 'Mouse Logitech · M170') {
+async function selectProduct(label = 'Producto por cantidad', text = 'Mouse Logitech') {
   await selectCatalogProduct(userEvent.setup(), label, text);
 }
 
@@ -128,7 +128,7 @@ describe('QuantityStockForm review', () => {
 
     const user = userEvent.setup();
     render(<QuantityStockForm locations={[place]} companies={[company, otherCompany]} operation="adjust" onSaved={vi.fn()} />);
-    await selectProduct('Producto', 'Lenovo LOQ · NB-1');
+    await selectProduct('Producto', 'Lenovo LOQ');
     expect(await screen.findByText(/Existencias actuales en Almacén central:/)).toBeInTheDocument();
     expect(screen.getByText(/1 unidad/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Corregir unidad SN-OLD' }));
@@ -149,7 +149,7 @@ describe('QuantityStockForm review', () => {
     vi.mocked(decommissionHardwareItem).mockResolvedValue({ ...unit, status: 'DE_BAJA' });
     const user = userEvent.setup();
     render(<QuantityStockForm locations={[place]} companies={[company]} operation="adjust" onSaved={vi.fn()} />);
-    await selectProduct('Producto', 'Lenovo LOQ · NB-1');
+    await selectProduct('Producto', 'Lenovo LOQ');
     await user.click(await screen.findByRole('button', { name: 'Dar de baja serie SN-OLD' }));
     const panel = screen.getByRole('region', { name: 'Dar de baja la serie SN-OLD' });
     expect(within(panel).getByText(/quedará en el historial/)).toBeInTheDocument();

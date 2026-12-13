@@ -33,7 +33,7 @@ it('preserves absolute adjustments outside the read-only query, shows current st
   vi.mocked(adjustQuantityStock).mockResolvedValue({ id: 's', catalogId: 'p', locationId: 'puesto', companyId: company.id, quantity: 0, purchasePrice: null, updatedAt: '' });
   const user = userEvent.setup();
   render(<QuantityAdjustmentPage />);
-  await selectCatalogProduct(user, 'Producto', 'Mouse · M');
+  await selectCatalogProduct(user, 'Producto', 'Mouse');
   expect(screen.queryByLabelText('Operación')).not.toBeInTheDocument();
   await user.selectOptions(screen.getByLabelText('Ubicación de ingreso o ajuste'), 'puesto');
   expect(await screen.findByText(/Existencias actuales en/)).toBeInTheDocument();

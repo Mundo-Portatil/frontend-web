@@ -21,7 +21,7 @@ import { CatalogAvailabilityCell } from '../components/CatalogAvailabilityCell';
 import { CatalogForm } from '../components/CatalogForm';
 import { CatalogDetailPanel } from '../components/CatalogDetailPanel';
 import { InventoryBadge } from '../components/InventoryBadge';
-import { getCatalogItemAvailabilityDisplay, type CatalogItem } from '../catalogModels';
+import { formatCatalogRamStorage, getCatalogItemAvailabilityDisplay, type CatalogItem } from '../catalogModels';
 import type { ItemStatus } from '../hardwareModels';
 
 const COLUMNS = [
@@ -251,9 +251,21 @@ export function CatalogPage({ mode = 'manage', searchUnits = false }: CatalogPag
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 bg-white">
-                    {result.items.map((item) => (
+                    {result.items.map((item) => {
+                      const specsLine = [
+                        formatCatalogRamStorage(item),
+                        item.processor?.trim(),
+                        item.gpu?.trim(),
+                        item.screenSize?.trim(),
+                      ].filter(Boolean).join(' · ');
+
+                      return (
                       <tr key={item.id}>
-                        <td className="px-3 py-2 text-slate-900"><span className="block font-medium">{item.name}</span><span className="block text-xs text-slate-500">{item.brand} · {item.model}</span>
+                        <td className="px-3 py-2 text-slate-900">
+                          <span className="block font-medium">{item.name}</span>
+                          {specsLine && (
+                            <span className="block text-xs text-slate-500">{specsLine}</span>
+                          )}
                           {unit?.catalogId === item.id && <div className="mt-2 space-y-1 text-xs text-slate-600"><p className="break-all font-medium text-slate-700">Serie encontrada: {unit.serialNumber}</p><p>{unit.locationName ?? 'Ubicación no disponible'} · {UNIT_STATUS[unit.status]}</p></div>}
                         </td>
                         <td className="px-3 py-2 text-slate-700">
@@ -305,7 +317,8 @@ export function CatalogPage({ mode = 'manage', searchUnits = false }: CatalogPag
                           </div>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
