@@ -200,6 +200,26 @@ it('keeps long product text and reports genuinely oversized barcode values', () 
   ).toThrow(/más ancho imprimible/);
 });
 
+it('fits 22-character manufacturer serials like Acer NXJPEAL001543080F33400 on DK-1209 using crisp 2-dot modules', () => {
+  const oemSerial = 'NXJPEAL001543080F33400';
+  const acerLabel = {
+    barcodeValue: oemSerial,
+    serialNumber: oemSerial,
+    title: 'ACER',
+    reference: 'AG15-72P-98WN',
+    ingressDate: '2026-12-13T18:00:00.000Z',
+    companyName: 'Dante Huaman',
+  };
+  const svg = createLabelsPreviewPages([acerLabel], size)[0];
+  expect(svg).toContain('width="62mm" height="29mm"');
+  expect(svg).toContain('MUNDO PORTÁTILES | DH');
+  expect(svg).toContain('13/12/2026');
+  expect(svg).toContain(`>${oemSerial}</text>`);
+  expect(svg).toContain('shape-rendering="crispEdges"');
+  const pdf = buildLabelsPdf([acerLabel], size);
+  expect(pdf.getNumberOfPages()).toBe(1);
+});
+
 it('preserves landscape media dimensions across multiple pages', () => {
   const doc = buildLabelsPdf([label, label], size);
   expect(doc.getNumberOfPages()).toBe(2);

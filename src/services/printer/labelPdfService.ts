@@ -71,8 +71,9 @@ export function encodeLabelBarcode(value: string): string {
   if (!bits || !/^[01]+$/.test(bits)) throw new Error('No se pudo generar el código de barras.');
   return bits;
 }
-// Three 300 dpi dots per module; ten modules of quiet space on both sides.
-const MODULE_MM = 25.4 / 300 * 3;
+// Integer 300 dpi dot widths (prefer 3 dots = 10 mil; allow 2 dots = 6.67 mil for long OEM serials) with 10-module quiet zones.
+const DOT_300_DPI_MM = 25.4 / 300;
+const MODULE_DOTS_CANDIDATES = [3, 2] as const;
 const QUIET_MODULES = 10;
 const MARGIN_MM = 3;
 const PT_MM = 25.4 / 72;
@@ -169,6 +170,19 @@ function fitTextLines(
   throw new Error(options.message);
 }
 
+function resolveModuleMm(bitCount: number, labelWidth: number, format: LabelFormatSpec): number {
+  for (const dots of MODULE_DOTS_CANDIDATES) {
+    const moduleMm = DOT_300_DPI_MM * dots;
+    const barsWidth = bitCount * moduleMm;
+    const quietWidth = QUIET_MODULES * moduleMm;
+    const totalWidth = barsWidth + quietWidth * 2;
+    if (barsWidth <= format.maxPrintWidthMm && totalWidth <= labelWidth - format.minPhysicalEdgeMarginMm * 2) {
+      return moduleMm;
+    }
+  }
+  throw new Error('Este código necesita más ancho imprimible para conservar barras legibles de al menos 2 puntos y zonas silenciosas de 10 módulos. No se redujo por debajo de ese límite porque podría perder legibilidad.');
+}
+
 /** One drawing per physical label, shared by SVG preview, PDF and printing. */
 function planLabelSheets(labels: readonly PrintableBarcodeLabel[], options: LabelPdfOptions = {}): LabelDrawing[] {
   if (!labels.length) throw new Error('Selecciona al menos una etiqueta.');
@@ -182,13 +196,8 @@ function planLabelSheets(labels: readonly PrintableBarcodeLabel[], options: Labe
   return labels.map(label => {
     const ingressDate = formatIngressDate(label.ingressDate);
     const bits = encodeLabelBarcode(label.barcodeValue);
-    const barsWidth = bits.length * MODULE_MM;
-    const quietWidth = QUIET_MODULES * MODULE_MM;
-    const barcodeWidth = barsWidth + quietWidth * 2;
-    // The inked bars and quiet zones must fit the selected physical media with safe edge margins.
-    if (barsWidth > format.maxPrintWidthMm || barcodeWidth > width - format.minPhysicalEdgeMarginMm * 2) {
-      throw new Error('Este código necesita más ancho imprimible para conservar barras de 3 puntos y zonas silenciosas de 10 módulos. No se redujo su tamaño porque podría perder legibilidad.');
-    }
+    const moduleMm = resolveModuleMm(bits.length, width, format);
+    const barsWidth = bits.length * moduleMm;
     const dividerY = 6.2;
     const headerY = 4.6;
     const headerSize = 5.2;
@@ -249,7 +258,7 @@ function planLabelSheets(labels: readonly PrintableBarcodeLabel[], options: Labe
     for (let offset = 0; offset < bits.length;) {
       if (bits[offset] === '0') { offset += 1; continue; }
       let end = offset + 1; while (bits[end] === '1') end += 1;
-      bars.push({ x: startX + offset * MODULE_MM, width: (end - offset) * MODULE_MM }); offset = end;
+      bars.push({ x: startX + offset * moduleMm, width: (end - offset) * moduleMm }); offset = end;
     }
     return { width, height, dividerY, texts, barcodeY: placedBarcodeY, barcodeHeight, bars };
   });
@@ -277,7 +286,7 @@ export function createLabelsPreviewPages(labels: readonly PrintableBarcodeLabel[
     const anchor = (align: LabelText['align']) => align === 'center' ? 'middle' : align === 'right' ? 'end' : 'start';
     const texts = label.texts.map(text => `<text x="${text.x}" y="${text.y}" text-anchor="${anchor(text.align)}" font-family="Helvetica,Arial,sans-serif" font-weight="${text.bold ? 'bold' : 'normal'}" font-size="${text.size * PT_MM}" fill="#000">${escapeXml(text.text)}</text>`).join('');
     const bars = label.bars.map(bar => `<rect x="${bar.x}" y="${label.barcodeY}" width="${bar.width}" height="${label.barcodeHeight}" fill="#000"/>`).join('');
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${label.width}mm" height="${label.height}mm" viewBox="0 0 ${label.width} ${label.height}"><rect width="${label.width}" height="${label.height}" fill="#fff"/><path d="M ${MARGIN_MM} ${label.dividerY} H ${label.width - MARGIN_MM}" stroke="#000" stroke-width="0.15"/>${texts}${bars}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${label.width}mm" height="${label.height}mm" viewBox="0 0 ${label.width} ${label.height}"><rect width="${label.width}" height="${label.height}" fill="#fff"/><path d="M ${MARGIN_MM} ${label.dividerY} H ${label.width - MARGIN_MM}" stroke="#000" stroke-width="0.15"/>${texts}<g shape-rendering="crispEdges">${bars}</g></svg>`;
   });
 }
 export function printLabelSheets(sheets: readonly string[]): void {
