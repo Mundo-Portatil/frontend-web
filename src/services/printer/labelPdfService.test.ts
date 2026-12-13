@@ -220,6 +220,23 @@ it('fits 22-character manufacturer serials like Acer NXJPEAL001543080F33400 on D
   expect(pdf.getNumberOfPages()).toBe(1);
 });
 
+it('encodes serial numbers containing Ñ/ñ into Code 128 while preserving the original text on the label', () => {
+  const serialWithEnye = 'S-NÑ24789800032834';
+  expect(encodeLabelBarcode(serialWithEnye)).toBe(encodeLabelBarcode('S-NN24789800032834'));
+  const gamemaxLabel = {
+    barcodeValue: serialWithEnye,
+    serialNumber: serialWithEnye,
+    title: 'GAMEMAX',
+    reference: 'VP-800',
+    ingressDate: '2026-12-13T18:00:00.000Z',
+    companyName: 'Dante Huaman',
+  };
+  const svg = createLabelsPreviewPages([gamemaxLabel], size)[0];
+  expect(svg).toContain(`>${serialWithEnye}</text>`);
+  const pdf = buildLabelsPdf([gamemaxLabel], size);
+  expect(pdf.getNumberOfPages()).toBe(1);
+});
+
 it('preserves landscape media dimensions across multiple pages', () => {
   const doc = buildLabelsPdf([label, label], size);
   expect(doc.getNumberOfPages()).toBe(2);
