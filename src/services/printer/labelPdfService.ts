@@ -62,11 +62,19 @@ function fitSingleLineText(
     fontSize: options.minFont,
   };
 }
+/** Transliterates Spanish/Latin diacritics (e.g. Ñ -> N) into ASCII compatible with Code 128 bars. */
+function toCode128CompatibleValue(value: string): string {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+}
+
 interface BarcodeEncoding { data: string }
 export function encodeLabelBarcode(value: string): string {
-  if (!value || !/^[\x20-\x7e]+$/.test(value)) throw new Error('El código de la etiqueta está vacío o contiene caracteres no compatibles con Code 128.');
+  const compatible = toCode128CompatibleValue(value);
+  if (!compatible || !/^[\x20-\x7e]+$/.test(compatible)) {
+    throw new Error('El código de la etiqueta está vacío o contiene caracteres no compatibles con Code 128.');
+  }
   const target: { encodings?: BarcodeEncoding[] } = {};
-  JsBarcode(target, value, { format: 'CODE128', displayValue: false, margin: 0 });
+  JsBarcode(target, compatible, { format: 'CODE128', displayValue: false, margin: 0 });
   const bits = target.encodings?.map(encoding => encoding.data).join('');
   if (!bits || !/^[01]+$/.test(bits)) throw new Error('No se pudo generar el código de barras.');
   return bits;
