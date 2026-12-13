@@ -85,16 +85,45 @@ export interface LabelPdfOptions { widthMm?: number; heightMm?: number }
 interface LabelText { text: string; x: number; y: number; size: number; bold: boolean; align: 'left' | 'center' | 'right' }
 interface LabelDrawing { width: number; height: number; dividerY: number; texts: LabelText[]; barcodeY: number; barcodeHeight: number; bars: { x: number; width: number }[] }
 
+const LABEL_TIME_ZONE = 'America/Lima';
+const limaDateFormatter = new Intl.DateTimeFormat('en-GB', {
+  timeZone: LABEL_TIME_ZONE,
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+});
+
+function isValidCalendarDate(year: number, month: number, day: number): boolean {
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year
+    && date.getUTCMonth() + 1 === month
+    && date.getUTCDate() === day
+  );
+}
+
 function formatIngressDate(value: string | null | undefined): string {
   if (!value) throw new Error('No se puede generar la etiqueta: el servicio no proporcionó la fecha original de ingreso de la mercancía.');
   const match = /^(\d{4})-(\d{2})-(\d{2})(?:$|T)/.exec(value);
   if (!match) throw new Error('No se puede generar la etiqueta: la fecha original de ingreso tiene un formato no válido.');
   const [, year, month, day] = match;
-  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
-  if (date.getUTCFullYear() !== Number(year) || date.getUTCMonth() + 1 !== Number(month) || date.getUTCDate() !== Number(day)) {
+  if (!isValidCalendarDate(Number(year), Number(month), Number(day))) {
     throw new Error('No se puede generar la etiqueta: la fecha original de ingreso tiene un formato no válido.');
   }
-  return `${day}/${month}/${year}`;
+  // Pure YYYY-MM-DD strings represent a calendar day without time; ISO timestamps convert to Peru time (UTC-5).
+  if (value.length === 10) return `${day}/${month}/${year}`;
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new Error('No se puede generar la etiqueta: la fecha original de ingreso tiene un formato no válido.');
+  }
+  const parts = limaDateFormatter.formatToParts(parsed);
+  const limaDay = parts.find((p) => p.type === 'day')?.value;
+  const limaMonth = parts.find((p) => p.type === 'month')?.value;
+  const limaYear = parts.find((p) => p.type === 'year')?.value;
+  if (!limaDay || !limaMonth || !limaYear) {
+    throw new Error('No se puede generar la etiqueta: la fecha original de ingreso tiene un formato no válido.');
+  }
+  return `${limaDay}/${limaMonth}/${limaYear}`;
 }
 
 function fitTextLines(
