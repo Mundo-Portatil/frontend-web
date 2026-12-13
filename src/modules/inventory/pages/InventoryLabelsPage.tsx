@@ -21,7 +21,11 @@ const STATUS: Record<ItemStatus, string> = { EN_STOCK: 'Disponible', VENDIDO: 'V
 class LabelSelectionError extends Error {}
 type LabelData = { barcodeValue: string; title: string; specsSummary?: string; locationName?: string; ingressDate?: string | null; hardwareItemId?: string; entryDate?: string; companyName?: string | null };
 type SelectedUnit = { serialNumber: string; createdAt: string };
-const LABEL_SIZE = { widthMm: 90, heightMm: 29 } as const;
+type LabelFormatId = 'dk-1209' | 'dk-11201';
+const LABEL_FORMATS: readonly { id: LabelFormatId; label: string; widthMm: number; heightMm: number }[] = [
+  { id: 'dk-1209', label: 'DK-1209 · 62 × 29 mm', widthMm: 62, heightMm: 29 },
+  { id: 'dk-11201', label: 'DK-11201 · 90 × 29 mm', widthMm: 90, heightMm: 29 },
+];
 
 export function InventoryLabelsPage() {
   const [model, setModel] = useState<CatalogItem | null>(null);
@@ -37,7 +41,9 @@ export function InventoryLabelsPage() {
 
 function LabelSelection({ model, locationId, locationName }: { model: CatalogItem; locationId?: string; locationName?: string }) {
   const [copies, setCopies] = useState('1');
+  const [formatId, setFormatId] = useState<LabelFormatId>('dk-1209');
   const [companyId, setCompanyId] = useState('');
+  const selectedFormat = LABEL_FORMATS.find((item) => item.id === formatId) ?? LABEL_FORMATS[0];
   const [stockCompanies, setStockCompanies] = useState<StockCompanyOption[]>([]);
   const [units, setUnits] = useState<HardwareItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -127,7 +133,7 @@ function LabelSelection({ model, locationId, locationName }: { model: CatalogIte
     if (sending.current) return;
     setError(null);
     const count = Number(copies);
-    const dimensions = LABEL_SIZE;
+    const dimensions = { widthMm: selectedFormat.widthMm, heightMm: selectedFormat.heightMm };
     if (!model.isSerialized && (!copies.trim() || !Number.isSafeInteger(count) || count < 1 || count > 100)) { setError('Indica entre 1 y 100 copias.'); return; }
     if (model.isSerialized && !Object.keys(selected).length) { setError('Selecciona al menos una unidad.'); return; }
     sending.current = true; setBusy(true);
@@ -233,7 +239,23 @@ function LabelSelection({ model, locationId, locationName }: { model: CatalogIte
       </div>
     )}
     <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-end sm:justify-between">
-      <p className="text-sm text-slate-600">Etiqueta horizontal · 90 × 29 mm (lote completo en un PDF)</p>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:gap-4">
+        <div className="min-w-[210px]">
+          <label htmlFor="label-format" className={LABEL_CLASS}>Formato de etiqueta</label>
+          <select
+            id="label-format"
+            disabled={busy}
+            value={formatId}
+            onChange={(event) => { setFormatId(event.target.value as LabelFormatId); clearPreview(); setError(null); }}
+            className={TEXT_INPUT_CLASS}
+          >
+            {LABEL_FORMATS.map((option) => (
+              <option key={option.id} value={option.id}>{option.label}</option>
+            ))}
+          </select>
+        </div>
+        <p className="text-sm text-slate-600">Etiqueta horizontal · {selectedFormat.widthMm} × {selectedFormat.heightMm} mm (lote completo en un PDF)</p>
+      </div>
       <div className="flex flex-wrap gap-2"><button ref={previewTrigger} type="button" disabled={busy || loading} onClick={() => void generate('preview')} className={SECONDARY_BUTTON_CLASS}>Vista previa</button><button type="button" disabled={busy || loading} onClick={() => void generate('download')} className={PRIMARY_BUTTON_CLASS}>{busy ? 'Preparando…' : 'Descargar PDF'}</button></div>
     </div>
     {previewSheets && <LabelPreviewDialog sheets={previewSheets} labels={labels ?? []} returnFocus={previewTrigger} onClose={clearPreview} onPrint={() => printSheets.current?.(previewSheets)} />}
