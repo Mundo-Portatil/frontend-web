@@ -23,7 +23,7 @@ import { CatalogProductPicker } from '../components/CatalogProductPicker';
 import { listHardwareUnits } from '../services/hardwareReadService';
 import { getCatalogDetail } from '../services/catalogService';
 import type { HardwareListResult } from '../hardwareReadModels';
-import type { CatalogItem } from '../catalogModels';
+import { formatCatalogRamStorage, type CatalogItem } from '../catalogModels';
 
 interface UnifiedStockRow extends QuantityStock {
   controlType?: 'serial' | 'quantity';
@@ -205,11 +205,17 @@ export function QuantityStockPage() {
 
   const allRows: UnifiedStockRow[] = data.items.map<UnifiedStockRow>((item) => {
     const resolvedSerialized = item.isSerialized ?? catalogCache[item.catalogId]?.isSerialized;
+    const cached = catalogCache[item.catalogId];
     return {
       ...item,
-      catalogBrand: item.catalogBrand ?? catalogCache[item.catalogId]?.brand,
-      catalogModel: item.catalogModel ?? catalogCache[item.catalogId]?.model,
-      catalogSku: item.catalogSku ?? catalogCache[item.catalogId]?.sku,
+      catalogBrand: item.catalogBrand ?? cached?.brand,
+      catalogModel: item.catalogModel ?? cached?.model,
+      catalogSku: item.catalogSku ?? cached?.sku,
+      catalogProcessor: item.catalogProcessor ?? cached?.processor,
+      catalogRamCapacity: item.catalogRamCapacity ?? cached?.ramCapacity,
+      catalogStorageCapacity: item.catalogStorageCapacity ?? cached?.storageCapacity,
+      catalogGpu: item.catalogGpu ?? cached?.gpu,
+      catalogScreenSize: item.catalogScreenSize ?? cached?.screenSize,
       controlType: resolvedSerialized !== undefined ? (resolvedSerialized ? 'serial' : 'quantity') : undefined,
     };
   }).filter(item => (controlType === 'ALL' || item.controlType === (controlType === 'SERIAL' ? 'serial' : 'quantity'))
@@ -422,14 +428,23 @@ export function QuantityStockPage() {
                       item.catalogName ||
                       item.catalogSku ||
                       'Producto';
+                    const specsLine = [
+                      formatCatalogRamStorage({
+                        ramCapacity: item.catalogRamCapacity,
+                        storageCapacity: item.catalogStorageCapacity,
+                      }),
+                      item.catalogProcessor?.trim(),
+                      item.catalogGpu?.trim(),
+                      item.catalogScreenSize?.trim(),
+                    ].filter(Boolean).join(' · ');
 
                     return (
                       <tr key={item.id} className="hover:bg-slate-50/60 transition-colors">
                         <td className="px-4 py-3 min-w-[220px]">
                           <div className="font-medium text-slate-900 leading-snug">{displayName}</div>
-                          <div className="text-xs text-slate-500 font-mono mt-0.5">
-                            {item.catalogSku ? `Código: ${item.catalogSku}` : '—'}
-                          </div>
+                          {specsLine && (
+                            <div className="mt-0.5 text-xs text-slate-500">{specsLine}</div>
+                          )}
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap">
                           <StatusIndicator>{item.controlType ? (item.controlType === 'serial' ? 'Por serie' : 'Por cantidad') : catalogFailures[item.catalogId] ? 'No disponible' : 'Consultando…'}</StatusIndicator>
