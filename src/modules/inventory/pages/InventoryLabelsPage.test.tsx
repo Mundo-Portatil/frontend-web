@@ -32,7 +32,7 @@ async function choose(serialized = false) {
   if (serialized) vi.mocked(listCatalog).mockResolvedValue({ items: [{ ...product, isSerialized: true }], total: 1, page: 1, limit: 50 });
   const user = userEvent.setup(); render(<InventoryLabelsPage />);
   await user.click(screen.getByRole('combobox', { name: 'Buscar producto para etiquetas' }));
-  await user.click(await screen.findByRole('option', { name: 'Logitech M170 · MO-1' }));
+  await user.click(await screen.findByRole('option', { name: 'Logitech M170' }));
   return user;
 }
 it('uses the fixed label size and blocks generation when quantity stock has no date', async () => {
@@ -179,7 +179,7 @@ it('prefers entryDate returned by getBatchLabels for serialized units', async ()
 it('does not require a format selection before requesting labels', async () => {
   const user = userEvent.setup(); render(<InventoryLabelsPage />);
   await user.click(screen.getByRole('combobox', { name: 'Buscar producto para etiquetas' }));
-  await user.click(await screen.findByRole('option', { name: 'Logitech M170 · MO-1' }));
+  await user.click(await screen.findByRole('option', { name: 'Logitech M170' }));
   await user.click(screen.getByRole('button', { name: 'Descargar PDF' }));
   await waitFor(() => expect(getModelLabels).toHaveBeenCalled());
 });
@@ -191,7 +191,7 @@ it('includes the actual brand when the commercial name does not already contain 
   vi.mocked(getModelLabels).mockResolvedValue(data as Awaited<ReturnType<typeof getModelLabels>>);
   const user = userEvent.setup(); render(<InventoryLabelsPage />);
   await user.click(screen.getByRole('combobox', { name: 'Buscar producto para etiquetas' }));
-  await user.click(await screen.findByRole('option', { name: 'LOQ · MO-1' }));
+  await user.click(await screen.findByRole('option', { name: 'LOQ' }));
   await user.click(screen.getByRole('button', { name: 'Descargar PDF' }));
   await waitFor(() => expect(downloadLabelsPdf).toHaveBeenCalledWith([expect.objectContaining({ title: 'Lenovo', reference: '15ARP10', ingressDate: '2026-11-25T12:00:00.000Z' })], undefined, expect.objectContaining({ widthMm: 90, heightMm: 29 })));
 });

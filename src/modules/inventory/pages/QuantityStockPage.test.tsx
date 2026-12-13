@@ -46,7 +46,7 @@ describe('QuantityStockPage', () => {
     await user.selectOptions(screen.getByLabelText('Filtrar por ubicación'), placeId);
     await user.click(screen.getByText('Más filtros'));
     await user.selectOptions(screen.getByLabelText('Filtrar por categoría'), categoryId);
-    await selectCatalogProduct(user, 'Filtrar por producto', 'Mouse Logitech · M170');
+    await selectCatalogProduct(user, 'Filtrar por producto', 'Mouse Logitech');
     await user.click(screen.getByLabelText('Solo stock bajo'));
     expect(screen.queryByRole('button', { name: 'Aplicar filtros' })).not.toBeInTheDocument();
     await waitFor(() => expect(service.listQuantityStock).toHaveBeenLastCalledWith({ page: 1, limit: 50, locationId: placeId, categoryId, catalogItemId: productId, lowStock: true }, expect.any(AbortSignal)));
@@ -185,9 +185,10 @@ it('correctly resolves real brand, model, SKU and price for serialized products 
   vi.mocked(service.listQuantityStock).mockResolvedValue({ items: [{ ...stock, catalogId: catalogDetailItem.id, catalogBrand: undefined, catalogModel: undefined, catalogSku: undefined }], total: 1, page: 1, limit: 50 });
   render(<MemoryRouter><QuantityStockPage /></MemoryRouter>);
 
-  // Should display the enriched brand/model and SKU subtitle, avoiding "—" in code
+  // Should display the enriched brand/model and technical characteristics beneath the name instead of SKU code
   expect(await screen.findByText('Lenovo LOQ ARP9')).toBeInTheDocument();
-  expect(screen.getByText('Código: LOQ-ARP9')).toBeInTheDocument();
+  expect(screen.getByText('RAM 16GB · Alm. 512GB · AMD Ryzen 7 · RTX 4060 · 15.6')).toBeInTheDocument();
+  expect(screen.queryByText(/Código:/)).not.toBeInTheDocument();
   expect(screen.queryByRole('cell', { name: /Producto/ })).not.toBeInTheDocument();
 });
 

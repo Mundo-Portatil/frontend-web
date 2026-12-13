@@ -46,6 +46,34 @@ export function getCatalogDisplayName(product: { brand: string; model: string; s
   return [product.brand?.trim(), product.model?.trim()].filter(Boolean).join(' ') || product.sku?.trim() || 'Producto';
 }
 
+export function formatCatalogRamStorage(product: {
+  ramCapacity?: string | null;
+  storageCapacity?: string | null;
+}): string | null {
+  const ram = product.ramCapacity?.trim();
+  const storage = product.storageCapacity?.trim();
+  const parts = [
+    ram ? `RAM ${ram}` : null,
+    storage ? `Alm. ${storage}` : null,
+  ].filter((value): value is string => Boolean(value));
+  return parts.length ? parts.join(' · ') : null;
+}
+
+export function getCatalogPickerLabel(product: {
+  name?: string;
+  brand?: string;
+  model?: string;
+  sku?: string;
+  ramCapacity?: string | null;
+  storageCapacity?: string | null;
+}): string {
+  const baseName =
+    product.name?.trim() ||
+    getCatalogDisplayName({ brand: product.brand ?? '', model: product.model ?? '', sku: product.sku });
+  const specs = formatCatalogRamStorage(product);
+  return specs ? `${baseName} · ${specs}` : baseName;
+}
+
 /**
  * Serialized stock is tracked per HardwareItem (`serializedCount`), while
  * non-serialized stock is tracked in QuantityStock (`totalAvailable`).

@@ -98,6 +98,44 @@ it('places available quantity immediately after the base price column', async ()
   expect(table).toHaveClass('min-w-[56rem]');
 });
 
+it('displays technical characteristics directly beneath the product name without empty placeholders', async () => {
+  vi.mocked(service.listCatalog).mockResolvedValue({
+    items: [
+      {
+        ...item,
+        id: 'lap-1',
+        name: 'Lenovo LOQ',
+        brand: 'Lenovo',
+        model: 'LOQ',
+        ramCapacity: '16GB',
+        storageCapacity: '512GB SSD',
+        processor: 'i5-13420H',
+      },
+      {
+        ...item,
+        id: 'mouse-1',
+        name: 'Mouse Básico',
+        brand: 'Mouse',
+        model: 'Básico',
+        ramCapacity: null,
+        storageCapacity: null,
+        processor: null,
+      },
+    ],
+    total: 2,
+    page: 1,
+    limit: 50,
+  });
+  render(<MemoryRouter><CatalogPage /></MemoryRouter>);
+  const lapCell = await screen.findByRole('cell', { name: /^Lenovo LOQ/ });
+  expect(within(lapCell).getByText('RAM 16GB · Alm. 512GB SSD · i5-13420H')).toBeInTheDocument();
+  expect(within(lapCell).queryByText('Lenovo · LOQ')).not.toBeInTheDocument();
+
+  const mouseCell = screen.getByRole('cell', { name: /^Mouse Básico/ });
+  expect(within(mouseCell).queryByText('—')).not.toBeInTheDocument();
+  expect(within(mouseCell).queryByText('Mouse · Básico')).not.toBeInTheDocument();
+});
+
 it('renders stock and category directly from GET /catalog without N+1 detail requests', async () => {
   vi.mocked(service.listCatalog).mockResolvedValue({
     items: [
