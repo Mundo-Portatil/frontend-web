@@ -76,11 +76,38 @@ const MODULE_MM = 25.4 / 300 * 3;
 const QUIET_MODULES = 10;
 const MARGIN_MM = 3;
 const PT_MM = 25.4 / 72;
-const PRINTER_MAX_PRINT_WIDTH_MM = 84;
-const MIN_PHYSICAL_EDGE_MARGIN_MM = 1.5;
 const MIN_BARCODE_HEIGHT_MM = 5.4;
-const DEFAULT_LABEL_WIDTH_MM = 90;
-const DEFAULT_LABEL_HEIGHT_MM = 29;
+
+export interface LabelFormatSpec {
+  id: 'dk-1209' | 'dk-11201';
+  name: string;
+  widthMm: number;
+  heightMm: number;
+  maxPrintWidthMm: number;
+  minPhysicalEdgeMarginMm: number;
+}
+
+export const LABEL_FORMATS: readonly LabelFormatSpec[] = [
+  {
+    id: 'dk-1209',
+    name: 'DK-1209 · 62 × 29 mm',
+    widthMm: 62,
+    heightMm: 29,
+    maxPrintWidthMm: 58,
+    minPhysicalEdgeMarginMm: 1,
+  },
+  {
+    id: 'dk-11201',
+    name: 'DK-11201 · 90 × 29 mm',
+    widthMm: 90,
+    heightMm: 29,
+    maxPrintWidthMm: 84,
+    minPhysicalEdgeMarginMm: 1.5,
+  },
+];
+
+const DEFAULT_LABEL_WIDTH_MM = LABEL_FORMATS[0].widthMm;
+const DEFAULT_LABEL_HEIGHT_MM = LABEL_FORMATS[0].heightMm;
 export interface LabelPdfOptions { widthMm?: number; heightMm?: number }
 interface LabelText { text: string; x: number; y: number; size: number; bold: boolean; align: 'left' | 'center' | 'right' }
 interface LabelDrawing { width: number; height: number; dividerY: number; texts: LabelText[]; barcodeY: number; barcodeHeight: number; bars: { x: number; width: number }[] }
@@ -147,8 +174,9 @@ function planLabelSheets(labels: readonly PrintableBarcodeLabel[], options: Labe
   if (!labels.length) throw new Error('Selecciona al menos una etiqueta.');
   const width = options.widthMm ?? DEFAULT_LABEL_WIDTH_MM;
   const height = options.heightMm ?? DEFAULT_LABEL_HEIGHT_MM;
-  if (width !== DEFAULT_LABEL_WIDTH_MM || height !== DEFAULT_LABEL_HEIGHT_MM) {
-    throw new Error('La etiqueta debe medir 90 × 29 mm.');
+  const format = LABEL_FORMATS.find((item) => item.widthMm === width && item.heightMm === height);
+  if (!format) {
+    throw new Error('Selecciona un formato compatible: 62 × 29 mm (DK-1209) o 90 × 29 mm (DK-11201).');
   }
   const measure = new jsPDF({ unit: 'mm' });
   return labels.map(label => {
@@ -157,8 +185,8 @@ function planLabelSheets(labels: readonly PrintableBarcodeLabel[], options: Labe
     const barsWidth = bits.length * MODULE_MM;
     const quietWidth = QUIET_MODULES * MODULE_MM;
     const barcodeWidth = barsWidth + quietWidth * 2;
-    // The inked bars and quiet zones must fit the 90 mm media with safe edge margins.
-    if (barsWidth > PRINTER_MAX_PRINT_WIDTH_MM || barcodeWidth > width - MIN_PHYSICAL_EDGE_MARGIN_MM * 2) {
+    // The inked bars and quiet zones must fit the selected physical media with safe edge margins.
+    if (barsWidth > format.maxPrintWidthMm || barcodeWidth > width - format.minPhysicalEdgeMarginMm * 2) {
       throw new Error('Este código necesita más ancho imprimible para conservar barras de 3 puntos y zonas silenciosas de 10 módulos. No se redujo su tamaño porque podría perder legibilidad.');
     }
     const dividerY = 6.2;
