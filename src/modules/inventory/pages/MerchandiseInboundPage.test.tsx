@@ -371,3 +371,33 @@ it('allows selecting a puesto as destination and submits its locationId', async 
     items: [{ catalogId: id, quantity: 5, hasSerialNumbers: false, companyId: company.id, purchasePrice: 100 }],
   });
 });
+
+it('shows processor, GPU and screen size alongside RAM and storage in the existing model search dropdown', async () => {
+  vi.mocked(listCatalog).mockResolvedValue({
+    items: [{
+      ...product,
+      id: 'loq-id',
+      name: 'LENOVO LOQ 15IAX9',
+      brand: 'LENOVO',
+      model: 'LOQ 15IAX9',
+      processor: 'i5 12450HX',
+      ramCapacity: '8GB DDR5',
+      storageCapacity: '512GB',
+      gpu: 'RTX 3050 6GB',
+      screenSize: '15.6"',
+      isSerialized: true,
+    }],
+    total: 1,
+    page: 1,
+    limit: 50,
+  });
+  const user = userEvent.setup();
+  mount();
+  await screen.findByText(/Destino: Principal/);
+  await user.click(screen.getByRole('combobox', { name: 'Buscar modelo' }));
+  expect(
+    await screen.findByRole('option', {
+      name: 'LENOVO LOQ 15IAX9 · RAM 8GB DDR5 · Alm. 512GB · Proc. i5 12450HX · Gráf. RTX 3050 6GB · Pant. 15.6"',
+    }),
+  ).toBeInTheDocument();
+});
