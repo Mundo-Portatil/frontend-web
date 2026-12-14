@@ -246,3 +246,30 @@ it('displays RAM and storage instead of SKU code to distinguish matching models'
   expect(onSelect).toHaveBeenCalledWith(slim16);
   expect(screen.getByRole('combobox')).toHaveValue('LENOVO IDEAPAD SLIM 3 15IRH10 · RAM 16GB · Alm. 512GB SSD');
 });
+
+it('shows processor, GPU and screen size alongside RAM and storage by default', async () => {
+  const laptop = {
+    ...product,
+    id: 'lenovo-loq',
+    name: 'LENOVO LOQ 15IAX9',
+    brand: 'LENOVO',
+    model: 'LOQ 15IAX9',
+    sku: 'MP-CAT-LOQ1',
+    processor: 'i5 12450HX',
+    ramCapacity: '8GB DDR5',
+    storageCapacity: '512GB',
+    gpu: 'RTX 3050 6GB',
+    screenSize: '15.6"',
+    isSerialized: true,
+  } as CatalogItem;
+  vi.mocked(listCatalog).mockResolvedValue({ items: [laptop], total: 1, page: 1, limit: 50 });
+  const user = userEvent.setup();
+
+  render(<CatalogProductPicker id="picker" onChange={vi.fn()} />);
+  await user.click(screen.getByRole('combobox'));
+  expect(
+    await screen.findByRole('option', {
+      name: 'LENOVO LOQ 15IAX9 · RAM 8GB DDR5 · Alm. 512GB · Proc. i5 12450HX · Gráf. RTX 3050 6GB · Pant. 15.6"',
+    }),
+  ).toBeInTheDocument();
+});
