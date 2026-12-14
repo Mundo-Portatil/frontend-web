@@ -18,7 +18,7 @@ import type { UnifiedInboundResult } from '../unifiedInboundModels';
 export type IntakeModel = { kind: 'existing'; item: CatalogItem } | { kind: 'new'; input: CreateCatalogInput };
 export interface IntakeReview {
   model: IntakeModel;
-  warehouse: Location;
+  location: Location;
   quantity: number;
   purchasePrice: number;
   serialEntries: { serialNumber: string; color?: string; companyId: string }[];
@@ -30,11 +30,21 @@ function canReceive() {
   return ['ADMIN', 'ENCARGADO_ALMACEN'].includes(useAuthStore.getState().user?.role ?? '');
 }
 
-export function resolveCentralWarehouse(locations: Location[]): Location {
-  const warehouses = locations.filter((location) => location.active && location.type === 'ALMACEN_CENTRAL');
-  if (!warehouses.length) throw new Error('No hay un Almacén Central activo. Solicita su configuración antes de ingresar mercancía.');
-  if (warehouses.length > 1) throw new Error('Hay varios almacenes centrales activos. Debe definirse uno principal antes de ingresar mercancía.');
-  return warehouses[0];
+export function resolveInboundLocations(locations: Location[]): Location[] {
+  const active = locations.filter((location) => location.active);
+  if (!active.length) {
+    throw new Error('No hay ubicaciones activas. Solicita su configuración antes de ingresar mercancía.');
+  }
+  return [...active].sort((a, b) => {
+    if (a.type !== b.type) {
+      return a.type === 'ALMACEN_CENTRAL' ? -1 : 1;
+    }
+    return a.name.localeCompare(b.name, 'es');
+  });
+}
+
+export function resolveDefaultInboundLocation(locations: Location[]): Location | null {
+  return locations.find((location) => location.type === 'ALMACEN_CENTRAL') ?? locations[0] ?? null;
 }
 
 export function intakeModelData(model: IntakeModel) {
@@ -45,7 +55,8 @@ export function intakeModelData(model: IntakeModel) {
 export function useMerchandiseInbound() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [companies, setCompanies] = useState<Company[]>([]);
-  const [warehouse, setWarehouse] = useState<Location | null>(null);
+  const [locations, setLocations] = useState<Location[]>([]);
+  const [locationId, setLocationIdState] = useState('');
   const [loading, setLoading] = useState(true);
   const [referenceError, setReferenceError] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
@@ -63,6 +74,7 @@ export function useMerchandiseInbound() {
   const operationPending = useRef(false);
   const createdModelRef = useRef<CatalogItem | null>(null);
   const mounted = useRef(true);
+  const selectedLocation = locations.find((location) => location.id === locationId) ?? null;
 
   useEffect(() => {
     mounted.current = true;
@@ -74,13 +86,16 @@ export function useMerchandiseInbound() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
     setReferenceError(null);
-    setWarehouse(null);
+    setLocations([]);
+    setLocationIdState('');
     void Promise.all([listActiveLocations(), listCategories({ active: true }), listCompanies({ active: true })])
-      .then(([locations, groups, activeCompanies]) => {
+      .then(([rawLocations, groups, activeCompanies]) => {
         if (!current) return;
+        const resolved = resolveInboundLocations(rawLocations);
         setCategories(groups);
         setCompanies(activeCompanies);
-        setWarehouse(resolveCentralWarehouse(locations));
+        setLocations(resolved);
+        setLocationIdState(resolveDefaultInboundLocation(resolved)?.id ?? '');
       })
       .catch((failure: unknown) => {
         if (current) setReferenceError(failure instanceof Error ? failure.message : asAppError(failure).message);
@@ -88,6 +103,13 @@ export function useMerchandiseInbound() {
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
   }, [revision]);
+
+  function setLocationId(next: string) {
+    if (operationPending.current || uncertain) return;
+    setLocationIdState(next);
+    setReview(null);
+    setError(null);
+  }
 
   function setModel(next: IntakeModel | null) {
     if (operationPending.current || createdModelRef.current || uncertain) return;
@@ -108,7 +130,7 @@ export function useMerchandiseInbound() {
     const accountId = useAuthStore.getState().user?.id;
     setBusy(true);
     try {
-      if (!warehouse || loading || referenceError) throw new Error('Es necesario un único Almacén Central activo.');
+      if (!selectedLocation || loading || referenceError) throw new Error('Selecciona una ubicación de destino activa.');
       if (!model) throw new Error('Selecciona un modelo existente o completa los datos de uno nuevo.');
       const price = Number(purchasePrice);
       if (!purchasePrice.trim() || !Number.isFinite(price) || price < 0) throw new Error('Indica un precio de compra válido, igual o mayor que cero.');
@@ -133,7 +155,7 @@ export function useMerchandiseInbound() {
         if (!validation.allValid) throw new Error(`Series ya registradas: ${validation.existingSerials.join(', ')}`);
       }
       if (!mounted.current || getAccessToken() !== token || useAuthStore.getState().user?.id !== accountId || !canReceive()) return;
-      setReview({ model, warehouse, quantity: count, purchasePrice: price, serialEntries: entries, allocations: parsedAllocations });
+      setReview({ model, location: selectedLocation, quantity: count, purchasePrice: price, serialEntries: entries, allocations: parsedAllocations });
     } catch (failure) {
       if (mounted.current && getAccessToken() === token && useAuthStore.getState().user?.id === accountId) setError(failure instanceof Error ? failure.message : asAppError(failure).message);
     } finally {
@@ -164,9 +186,12 @@ export function useMerchandiseInbound() {
       }
       if (!currentSession()) return;
       writeStarted = true;
-      const saved = await receiveInventory({ items: product.isSerialized
-        ? [{ catalogId: product.id, quantity: review.quantity, hasSerialNumbers: true, purchasePrice: review.purchasePrice, serialEntries: review.serialEntries.map((entry) => ({ serialNumber: entry.serialNumber, companyId: entry.companyId, ...(entry.color ? { color: entry.color } : {}) })) }]
-        : review.allocations.map((row) => ({ catalogId: product.id, quantity: row.quantity, hasSerialNumbers: false, companyId: row.companyId, purchasePrice: review.purchasePrice })) });
+      const saved = await receiveInventory({
+        locationId: review.location.id,
+        items: product.isSerialized
+          ? [{ catalogId: product.id, quantity: review.quantity, hasSerialNumbers: true, purchasePrice: review.purchasePrice, serialEntries: review.serialEntries.map((entry) => ({ serialNumber: entry.serialNumber, companyId: entry.companyId, ...(entry.color ? { color: entry.color } : {}) })) }]
+          : review.allocations.map((row) => ({ catalogId: product.id, quantity: row.quantity, hasSerialNumbers: false, companyId: row.companyId, purchasePrice: review.purchasePrice })),
+      });
       if (!currentSession()) return;
       setResult(saved);
       setReview(null);
@@ -191,9 +216,9 @@ export function useMerchandiseInbound() {
   function reset() {
     if (operationPending.current || uncertain) return;
     createdModelRef.current = null;
-    setCreatedModel(null); setModelState(null); setQuantity('1'); setPurchasePrice(''); setSerialEntries([]); setAllocations([{ companyId: '', quantity: '1' }]);
+    setCreatedModel(null); setLocationIdState(resolveDefaultInboundLocation(locations)?.id ?? ''); setModelState(null); setQuantity('1'); setPurchasePrice(''); setSerialEntries([]); setAllocations([{ companyId: '', quantity: '1' }]);
     setError(null); setReview(null); setResult(null);
   }
 
-  return { categories, companies, warehouse, loading, referenceError, reloadReferences: () => setRevision((value) => value + 1), model, setModel, quantity, setQuantity, purchasePrice, setPurchasePrice, serialEntries, setSerialEntries, allocations, setAllocations, busy, error, review, prepare, confirm, editReview, createdModel, result, uncertain, reset };
+  return { categories, companies, locations, locationId, setLocationId, selectedLocation, loading, referenceError, reloadReferences: () => setRevision((value) => value + 1), model, setModel, quantity, setQuantity, purchasePrice, setPurchasePrice, serialEntries, setSerialEntries, allocations, setAllocations, busy, error, review, prepare, confirm, editReview, createdModel, result, uncertain, reset };
 }
