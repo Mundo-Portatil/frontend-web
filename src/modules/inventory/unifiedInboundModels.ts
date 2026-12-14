@@ -1,4 +1,4 @@
-/** POST /inventory/inbound: the server resolves the central warehouse. */
+/** POST /inventory/inbound: receives stock into the selected active location (or central warehouse by default). */
 export interface UnifiedInboundItemInput {
   catalogId: string;
   quantity: number;
@@ -9,6 +9,7 @@ export interface UnifiedInboundItemInput {
   purchasePrice?: number;
 }
 export interface UnifiedInboundInput {
+  locationId?: string;
   items: UnifiedInboundItemInput[];
   notes?: string;
 }

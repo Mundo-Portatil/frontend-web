@@ -108,7 +108,12 @@ function MerchandiseInboundForm() {
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold text-slate-900">Registrar mercancía</h2>
-          {intake.warehouse && <p className="mt-1 text-sm text-slate-600">Destino: {intake.warehouse.name} · Almacén Central</p>}
+          {intake.selectedLocation && (
+            <p className="mt-1 text-sm text-slate-600">
+              Destino: {intake.selectedLocation.name} ·{' '}
+              {intake.selectedLocation.type === 'ALMACEN_CENTRAL' ? 'Almacén Central' : 'Puesto'}
+            </p>
+          )}
         </div>
         <Can roles={['ADMIN', 'ENCARGADO_ALMACEN']}>
           <Link className={`${SECONDARY_BUTTON_CLASS} inline-flex`} to={ROUTES.inventoryCompanies}>
@@ -148,9 +153,33 @@ function MerchandiseInboundForm() {
         <>
           <div hidden={Boolean(intake.review)} className="space-y-5">
             <section className="min-w-0 space-y-4 rounded-xl border border-slate-200 bg-white p-4">
-            <fieldset disabled={intake.busy || intake.loading || Boolean(intake.referenceError) || intake.uncertain} className="min-w-0">
+            <fieldset disabled={intake.busy || intake.loading || Boolean(intake.referenceError) || intake.uncertain} className="min-w-0 space-y-4">
               <legend className="px-1 font-medium text-slate-900">Mercancía recibida</legend>
-              {(!modelData || modelData.isSerialized !== false) && <div className="max-w-xs"><label htmlFor="intake-quantity" className={LABEL_CLASS}>Cantidad que ingresa</label><input id="intake-quantity" name="quantity" type="number" min="1" step="1" inputMode="numeric" value={intake.quantity} onChange={(event) => changeQuantity(event.target.value)} className={TEXT_INPUT_CLASS} required /></div>}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="intake-destination" className={LABEL_CLASS}>Ubicación de destino *</label>
+                  <select
+                    id="intake-destination"
+                    name="locationId"
+                    value={intake.locationId}
+                    onChange={(event) => intake.setLocationId(event.target.value)}
+                    className={TEXT_INPUT_CLASS}
+                    required
+                  >
+                    {intake.locations.map((loc) => (
+                      <option key={loc.id} value={loc.id}>
+                        {loc.name} · {loc.type === 'ALMACEN_CENTRAL' ? 'Almacén Central' : 'Puesto'}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {(!modelData || modelData.isSerialized !== false) && (
+                  <div>
+                    <label htmlFor="intake-quantity" className={LABEL_CLASS}>Cantidad que ingresa</label>
+                    <input id="intake-quantity" name="quantity" type="number" min="1" step="1" inputMode="numeric" value={intake.quantity} onChange={(event) => changeQuantity(event.target.value)} className={TEXT_INPUT_CLASS} required />
+                  </div>
+                )}
+              </div>
               {modelData?.isSerialized === false && <p className="text-sm text-slate-600">Indica abajo cuántas unidades ingresan por cada empresa.</p>}
             </fieldset>
 
@@ -200,7 +229,7 @@ function MerchandiseInboundForm() {
                   )}
                   {modelData.isSerialized === false && (
                     <div className="space-y-3">
-                      <p className="text-sm text-slate-600">Cada fila suma unidades al mismo modelo en el Almacén Central.</p>
+                      <p className="text-sm text-slate-600">Cada fila suma unidades al mismo modelo en {intake.selectedLocation?.name ?? 'la ubicación seleccionada'}.</p>
                       <div className="space-y-2.5">
                         {intake.allocations.map((row, index) => (
                           <div key={index} role="group" aria-label={`Asignación ${index + 1}`} className="grid min-w-0 gap-3 rounded-lg border border-slate-200 bg-slate-50/50 p-3 sm:grid-cols-[minmax(0,1fr)_9rem_auto] sm:items-end">
@@ -239,7 +268,7 @@ function MerchandiseInboundForm() {
                 <div><dt className="text-slate-500">Marca y modelo</dt><dd className="break-words font-medium">{intakeModelData(intake.review.model).brand} · {intakeModelData(intake.review.model).model}</dd></div>
                 <div><dt className="text-slate-500">Categoría</dt><dd className="font-medium">{intake.categories.find((category) => category.id === intakeModelData(intake.review!.model).categoryId)?.name ?? 'Categoría del modelo'}</dd></div>
                 <div><dt className="text-slate-500">Condición</dt><dd className="font-medium">{intakeModelData(intake.review.model).isSecondHand ? 'Segunda mano' : 'Nuevo'}</dd></div>
-                <div><dt className="text-slate-500">Destino</dt><dd className="font-medium">{intake.review.warehouse.name} · Almacén Central</dd></div>
+                <div><dt className="text-slate-500">Destino</dt><dd className="font-medium">{intake.review.location.name} · {intake.review.location.type === 'ALMACEN_CENTRAL' ? 'Almacén Central' : 'Puesto'}</dd></div>
                 <div><dt className="text-slate-500">Cantidad que ingresa</dt><dd className="font-medium">{intake.review.quantity}</dd></div>
                 <div><dt className="text-slate-500">Precio de compra</dt><dd className="font-medium">S/ {intake.review.purchasePrice.toFixed(2)}</dd></div>
                 <div><dt className="text-slate-500">Control</dt><dd className="font-medium">{intakeModelData(intake.review.model).isSerialized === false ? 'Por cantidad' : 'Una serie por unidad'}</dd></div>

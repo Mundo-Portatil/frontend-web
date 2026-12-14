@@ -69,7 +69,7 @@ it('selects an existing model, reviews quantity and saves to the resolved centra
   expect(await screen.findByText('Ingreso registrado correctamente.')).toBeInTheDocument();
   expect(receiveInventory).toHaveBeenCalledTimes(1);
   expect(listCompanies).toHaveBeenCalledTimes(1);
-  expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: id, quantity: 30, hasSerialNumbers: false, companyId: company.id, purchasePrice: 100 }] });
+  expect(receiveInventory).toHaveBeenCalledWith({ locationId: 'central', items: [{ catalogId: id, quantity: 30, hasSerialNumbers: false, companyId: company.id, purchasePrice: 100 }] });
   expect(createCatalogItem).not.toHaveBeenCalled();
 });
 
@@ -109,7 +109,7 @@ it('sends separate quantities for two billing companies in one operation', async
   expect(screen.getByText('Total: 30 unidades')).toBeInTheDocument();
   await reviewWithPrice(user);
   await user.click(await screen.findByRole('button', { name: 'Confirmar ingreso' }));
-  expect(receiveInventory).toHaveBeenCalledWith({ items: [
+  expect(receiveInventory).toHaveBeenCalledWith({ locationId: 'central', items: [
     { catalogId: id, quantity: 20, hasSerialNumbers: false, companyId: company.id, purchasePrice: 100 },
     { catalogId: id, quantity: 10, hasSerialNumbers: false, companyId: other.id, purchasePrice: 100 },
   ] });
@@ -147,7 +147,7 @@ it('prepares a new model without writing until the complete serialized intake is
   await user.click(await screen.findByRole('button', { name: 'Confirmar ingreso' }));
   await screen.findByText('Ingreso registrado correctamente.');
   expect(createCatalogItem).toHaveBeenCalledTimes(1);
-  expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: id, quantity: 2, hasSerialNumbers: true, purchasePrice: 100, serialEntries: [{ serialNumber: 'SN1', color: 'Negro', companyId: company.id }, { serialNumber: 'SN2', companyId: company.id }] }] });
+  expect(receiveInventory).toHaveBeenCalledWith({ locationId: 'central', items: [{ catalogId: id, quantity: 2, hasSerialNumbers: true, purchasePrice: 100, serialEntries: [{ serialNumber: 'SN1', color: 'Negro', companyId: company.id }, { serialNumber: 'SN2', companyId: company.id }] }] });
   expect(createCatalogItem).toHaveBeenCalledWith(expect.not.objectContaining({ name: expect.anything(), sku: expect.anything() }));
   await user.click(screen.getByRole('button', { name: 'Registrar otro ingreso' }));
   await waitFor(() => expect(screen.getByRole('combobox', { name: 'Buscar modelo' })).toHaveValue(''));
@@ -189,7 +189,7 @@ it('omits bulk controls and captures free-text normalized or empty colors per un
 
   await reviewWithPrice(user);
   await user.click(await screen.findByRole('button', { name: 'Confirmar ingreso' }));
-  expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: id, quantity: 3, hasSerialNumbers: true, purchasePrice: 100, serialEntries: [
+  expect(receiveInventory).toHaveBeenCalledWith({ locationId: 'central', items: [{ catalogId: id, quantity: 3, hasSerialNumbers: true, purchasePrice: 100, serialEntries: [
     { serialNumber: 'SN1', color: 'Negro', companyId: company.id },
     { serialNumber: 'SN2', color: 'Gris espacial', companyId: other.id },
     { serialNumber: 'SN3', companyId: company.id },
@@ -280,7 +280,7 @@ it('registers a new quantity model without product code input and assigns quanti
   await user.click(await screen.findByRole('button', { name: 'Confirmar ingreso' }));
   await screen.findByText('Ingreso registrado correctamente.');
   expect(createCatalogItem).toHaveBeenCalledWith(expect.not.objectContaining({ sku: expect.anything() }));
-  expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: id, quantity: 20, hasSerialNumbers: false, companyId: company.id, purchasePrice: 100 }] });
+  expect(receiveInventory).toHaveBeenCalledWith({ locationId: 'central', items: [{ catalogId: id, quantity: 20, hasSerialNumbers: false, companyId: company.id, purchasePrice: 100 }] });
 });
 
 it('receives a new used component through the serial flow with its purchase price', async () => {
@@ -304,7 +304,7 @@ it('receives a new used component through the serial flow with its purchase pric
   await user.click(screen.getByRole('button', { name: 'Confirmar ingreso' }));
   await screen.findByText('Ingreso registrado correctamente.');
   expect(createCatalogItem).toHaveBeenCalledWith(expect.objectContaining({ isSecondHand: true, minStockThreshold: 0, isSerialized: true }));
-  expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: id, quantity: 1, hasSerialNumbers: true, purchasePrice: 100, serialEntries: [{ serialNumber: 'RAM-8GB-001', companyId: company.id }] }] });
+  expect(receiveInventory).toHaveBeenCalledWith({ locationId: 'central', items: [{ catalogId: id, quantity: 1, hasSerialNumbers: true, purchasePrice: 100, serialEntries: [{ serialNumber: 'RAM-8GB-001', companyId: company.id }] }] });
 });
 
 it('clears incompatible serials and used condition when a new model changes to quantity tracking', async () => {
@@ -333,5 +333,41 @@ it('clears incompatible serials and used condition when a new model changes to q
   await user.click(await screen.findByRole('button', { name: 'Confirmar ingreso' }));
   await screen.findByText('Ingreso registrado correctamente.');
   expect(createCatalogItem).toHaveBeenCalledWith(expect.objectContaining({ isSecondHand: false, isSerialized: true, minStockThreshold: 2 }));
-  expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: id, quantity: 1, hasSerialNumbers: true, purchasePrice: 100, serialEntries: [{ serialNumber: 'NEW-SERIAL', companyId: company.id }] }] });
+  expect(receiveInventory).toHaveBeenCalledWith({ locationId: 'central', items: [{ catalogId: id, quantity: 1, hasSerialNumbers: true, purchasePrice: 100, serialEntries: [{ serialNumber: 'NEW-SERIAL', companyId: company.id }] }] });
+});
+
+it('allows selecting a puesto as destination and submits its locationId', async () => {
+  vi.mocked(listActiveLocations).mockResolvedValue([
+    { id: 'central', name: 'Principal', type: 'ALMACEN_CENTRAL', active: true, createdAt: '' },
+    { id: 'puesto-102', name: 'Puesto 102', type: 'PUESTO', active: true, createdAt: '' },
+  ]);
+  vi.mocked(receiveInventory).mockResolvedValue({
+    batchId: 'batch-puesto',
+    locationId: 'puesto-102',
+    locationName: 'Puesto 102',
+    totalItems: 1,
+    totalUnits: 5,
+    results: [{ catalogId: id, catalogSku: 'M170', catalogBrand: 'Logitech', catalogModel: 'M170', quantity: 5, hasSerialNumbers: false, serialsCreated: [], totalStockResulting: 5 }],
+    createdAt: '',
+  });
+  const user = userEvent.setup();
+  mount();
+  await screen.findByText(/Destino: Principal/);
+  const destinationSelect = screen.getByLabelText('Ubicación de destino *');
+  expect(destinationSelect).toHaveValue('central');
+  await user.selectOptions(destinationSelect, 'puesto-102');
+  expect(screen.getByText('Destino: Puesto 102 · Puesto')).toBeInTheDocument();
+  await selectCatalogProduct(user, 'Buscar modelo', 'Mouse');
+  expect(screen.getByText(/en Puesto 102\./)).toBeInTheDocument();
+  await user.selectOptions(screen.getByLabelText('Empresa de facturación *'), company.id);
+  await user.clear(screen.getByLabelText('Unidades *'));
+  await user.type(screen.getByLabelText('Unidades *'), '5');
+  await reviewWithPrice(user);
+  expect(screen.getByText('Puesto 102 · Puesto', { selector: 'dd' })).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Confirmar ingreso' }));
+  expect(await screen.findByText('5 unidades registradas en Puesto 102.')).toBeInTheDocument();
+  expect(receiveInventory).toHaveBeenCalledWith({
+    locationId: 'puesto-102',
+    items: [{ catalogId: id, quantity: 5, hasSerialNumbers: false, companyId: company.id, purchasePrice: 100 }],
+  });
 });

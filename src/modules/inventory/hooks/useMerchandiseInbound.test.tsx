@@ -75,7 +75,7 @@ it('creates one model and admits five serialized units through the unified endpo
   await act(async () => result.current.confirm());
   expect(createCatalogItem).toHaveBeenCalledTimes(1);
   expect(createCatalogItem).toHaveBeenCalledWith({ ...input, active: true });
-  expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: productId, quantity: 5, hasSerialNumbers: true, purchasePrice: 100, serialEntries: ['S1', 'S2', 'S3', 'S4', 'S5'].map((serialNumber) => ({ serialNumber, companyId: company.id })) }] });
+  expect(receiveInventory).toHaveBeenCalledWith({ locationId: warehouse.id, items: [{ catalogId: productId, quantity: 5, hasSerialNumbers: true, purchasePrice: 100, serialEntries: ['S1', 'S2', 'S3', 'S4', 'S5'].map((serialNumber) => ({ serialNumber, companyId: company.id })) }] });
   expect(result.current.result).toEqual(receipt);
 });
 
@@ -84,7 +84,7 @@ it('replenishes an existing quantity model without creating another catalogue en
   act(() => { result.current.setModel({ kind: 'existing', item: { ...product, isSerialized: false } }); result.current.setAllocations([{ companyId: company.id, quantity: '30' }]); });
   await act(async () => result.current.prepare());
   await act(async () => result.current.confirm());
-  expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: productId, quantity: 30, hasSerialNumbers: false, companyId: company.id, purchasePrice: 100 }] });
+  expect(receiveInventory).toHaveBeenCalledWith({ locationId: warehouse.id, items: [{ catalogId: productId, quantity: 30, hasSerialNumbers: false, companyId: company.id, purchasePrice: 100 }] });
   expect(createCatalogItem).not.toHaveBeenCalled();
   expect(validateSerials).not.toHaveBeenCalled();
   expect(result.current.result).toEqual(receipt);
@@ -106,7 +106,7 @@ it('assigns each series and each quantity line to its company in one receipt', a
   });
   await act(async () => result.current.prepare());
   await act(async () => result.current.confirm());
-  expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: productId, quantity: 3, hasSerialNumbers: true, purchasePrice: 100, serialEntries: [
+  expect(receiveInventory).toHaveBeenCalledWith({ locationId: warehouse.id, items: [{ catalogId: productId, quantity: 3, hasSerialNumbers: true, purchasePrice: 100, serialEntries: [
     { serialNumber: 'SN-A', color: 'Negro', companyId: company.id },
     { serialNumber: 'SN-B', color: 'Gris espacial', companyId: other.id },
     { serialNumber: 'SN-C', companyId: company.id },
@@ -119,7 +119,7 @@ it('assigns each series and each quantity line to its company in one receipt', a
   });
   await act(async () => result.current.prepare());
   await act(async () => result.current.confirm());
-  expect(receiveInventory).toHaveBeenLastCalledWith({ items: [
+  expect(receiveInventory).toHaveBeenLastCalledWith({ locationId: warehouse.id, items: [
     { catalogId: productId, quantity: 20, hasSerialNumbers: false, companyId: company.id, purchasePrice: 100 },
     { catalogId: productId, quantity: 10, hasSerialNumbers: false, companyId: other.id, purchasePrice: 100 },
   ] });
@@ -160,15 +160,35 @@ it('requires an active company per series and prevents duplicate quantity alloca
   expect(receiveInventory).not.toHaveBeenCalled();
 });
 
-it.each([0, 2])('blocks admission when there are %s active central warehouses', async (count) => {
-  vi.mocked(listActiveLocations).mockResolvedValue(Array.from({ length: count }, (_, i) => ({ ...warehouse, id: `central-${i}` })));
+it('blocks admission when there are no active locations', async () => {
+  vi.mocked(listActiveLocations).mockResolvedValue([]);
   const { result } = await mount();
-  expect(result.current.warehouse).toBeNull();
-  expect(result.current.referenceError).toContain(count === 0 ? 'No hay' : 'varios');
+  expect(result.current.selectedLocation).toBeNull();
+  expect(result.current.referenceError).toContain('No hay ubicaciones activas');
   act(() => result.current.setModel({ kind: 'new', input }));
   await act(async () => result.current.prepare());
   expect(result.current.review).toBeNull();
   expect(createCatalogItem).not.toHaveBeenCalled();
+});
+
+it('defaults to the central warehouse and allows selecting a puesto for direct inbound', async () => {
+  const { result } = await mount();
+  expect(result.current.selectedLocation?.id).toBe(warehouse.id);
+  expect(result.current.locations).toHaveLength(2);
+  act(() => {
+    result.current.setLocationId('puesto');
+    result.current.setModel({ kind: 'existing', item: { ...product, isSerialized: false } });
+    result.current.setAllocations([{ companyId: company.id, quantity: '4' }]);
+  });
+  await act(async () => result.current.prepare());
+  expect(result.current.review?.location.id).toBe('puesto');
+  await act(async () => result.current.confirm());
+  expect(receiveInventory).toHaveBeenCalledWith({
+    locationId: 'puesto',
+    items: [{ catalogId: productId, quantity: 4, hasSerialNumbers: false, companyId: company.id, purchasePrice: 100 }],
+  });
+  act(() => result.current.reset());
+  expect(result.current.locationId).toBe(warehouse.id);
 });
 
 it('retains the already-created model after a rejected admission and retries stock without duplicating the model', async () => {
@@ -186,7 +206,7 @@ it('retains the already-created model after a rejected admission and retries sto
   await act(async () => result.current.prepare());
   await act(async () => result.current.confirm());
   expect(createCatalogItem).toHaveBeenCalledTimes(1);
-  expect(receiveInventory).toHaveBeenLastCalledWith({ items: [{ catalogId: productId, quantity: 31, hasSerialNumbers: false, companyId: company.id, purchasePrice: 100 }] });
+  expect(receiveInventory).toHaveBeenLastCalledWith({ locationId: warehouse.id, items: [{ catalogId: productId, quantity: 31, hasSerialNumbers: false, companyId: company.id, purchasePrice: 100 }] });
   expect(result.current.result).toEqual(receipt);
 });
 
@@ -237,6 +257,6 @@ it('creates a used serialized model and receives it with the purchase price', as
   expect(result.current.review).not.toBeNull();
   await act(async () => result.current.confirm());
   expect(createCatalogItem).toHaveBeenCalledWith({ ...usedInput, active: true });
-  expect(receiveInventory).toHaveBeenCalledWith({ items: [{ catalogId: productId, quantity: 1, hasSerialNumbers: true, purchasePrice: 100, serialEntries: [{ serialNumber: 'RAM-8GB-001', companyId: company.id }] }] });
+  expect(receiveInventory).toHaveBeenCalledWith({ locationId: warehouse.id, items: [{ catalogId: productId, quantity: 1, hasSerialNumbers: true, purchasePrice: 100, serialEntries: [{ serialNumber: 'RAM-8GB-001', companyId: company.id }] }] });
   expect(result.current.result).toEqual(receipt);
 });
