@@ -59,18 +59,43 @@ export function formatCatalogRamStorage(product: {
   return parts.length ? parts.join(' · ') : null;
 }
 
+export function formatCatalogExtendedSpecs(product: {
+  processor?: string | null;
+  ramCapacity?: string | null;
+  storageCapacity?: string | null;
+  gpu?: string | null;
+  screenSize?: string | null;
+}): string | null {
+  const ram = product.ramCapacity?.trim();
+  const storage = product.storageCapacity?.trim();
+  const processor = product.processor?.trim();
+  const gpu = product.gpu?.trim();
+  const screenSize = product.screenSize?.trim();
+  const parts = [
+    ram ? `RAM ${ram}` : null,
+    storage ? `Alm. ${storage}` : null,
+    processor ? `Proc. ${processor}` : null,
+    gpu ? `Gráf. ${gpu}` : null,
+    screenSize ? `Pant. ${screenSize}` : null,
+  ].filter((value): value is string => Boolean(value));
+  return parts.length ? parts.join(' · ') : null;
+}
+
 export function getCatalogPickerLabel(product: {
   name?: string;
   brand?: string;
   model?: string;
   sku?: string;
+  processor?: string | null;
   ramCapacity?: string | null;
   storageCapacity?: string | null;
+  gpu?: string | null;
+  screenSize?: string | null;
 }): string {
   const baseName =
     product.name?.trim() ||
     getCatalogDisplayName({ brand: product.brand ?? '', model: product.model ?? '', sku: product.sku });
-  const specs = formatCatalogRamStorage(product);
+  const specs = formatCatalogExtendedSpecs(product);
   return specs ? `${baseName} · ${specs}` : baseName;
 }
 
