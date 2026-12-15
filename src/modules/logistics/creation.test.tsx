@@ -33,13 +33,14 @@ vi.mock('./services/transferService', () => ({ createDirectTransfer: mocks.creat
 const locations: Location[] = [
   { id: 'central', name: 'Almacén', type: 'ALMACEN_CENTRAL', active: true, createdAt: '' },
   { id: 'post', name: 'Puesto 212', type: 'PUESTO', active: true, createdAt: '' },
+  { id: 'post-2', name: 'Puesto 215', type: 'PUESTO', active: true, createdAt: '' },
 ];
 const catalog = { id: 'ram', name: 'Memoria RAM', model: 'RAM', brand: 'Kingston', active: true, isSerialized: false } as CatalogItem;
 const serial = { id: 'unit', serialNumber: 'SN123', catalogId: 'laptop', catalogName: 'Laptop', status: 'EN_STOCK', locationId: 'central' } as HardwareItem;
 function lineBase(overrides: Partial<TransferDraft['quantities'][number]> = {}): TransferDraft['quantities'][number] {
   return { catalog, companyId: 'comp-1', companyName: 'Mundo Portátil S.A.C.', companyRuc: '20601234567', quantity: 2, available: 5, ...overrides };
 }
-function draft(): TransferDraft { return { ...emptyTransferDraft(), postId: 'post', quantities: [lineBase()] }; }
+function draft(): TransferDraft { return { ...emptyTransferDraft(), fromLocationId: 'central', toLocationId: 'post', quantities: [lineBase()] }; }
 function receipt(): TransferDetail {
   return { id: 'transfer', code: 'TR-BACKEND', type: 'DIRECTO', status: 'COMPLETED', fromLocationId: 'central', fromLocationName: 'Almacén', toLocationId: 'post', toLocationName: 'Puesto 212', createdById: 'admin', createdByName: 'Admin', notes: null, createdAt: '', updatedAt: '', itemsCount: 1, items: [{ id: 'line', catalogId: 'ram', companyId: 'comp-1', hardwareItemId: null, serialNumber: null, quantity: 2, sku: 'RAM', brand: 'Kingston', model: 'RAM' }] };
 }
@@ -65,15 +66,16 @@ describe('borrador y contrato de traslados', () => {
     expect(state.quantities).toHaveLength(1);
     state = transferDraftReducer(state, { type: 'serial', item: serial });
     expect(transferDraftReducer(state, { type: 'serial', item: serial }).serials).toHaveLength(1);
-    expect(transferDraftReducer(state, { type: 'route', direction: 'return', postId: 'post' })).toEqual({ ...emptyTransferDraft(), direction: 'return', postId: 'post' });
+    expect(transferDraftReducer(state, { type: 'route', fromLocationId: 'post', toLocationId: 'central' })).toEqual({ ...emptyTransferDraft(), fromLocationId: 'post', toLocationId: 'central' });
   });
-  it('mapea distribución y devolución sin campos inventados; notas opcionales', () => {
+  it('mapea distribución, devolución y entre puestos sin campos inventados; notas opcionales', () => {
     expect(toTransferInput({ ...draft(), notes: '  Reposición  ' }, locations)).toEqual({ fromLocationId: 'central', toLocationId: 'post', quantities: [{ catalogId: 'ram', companyId: 'comp-1', quantity: 2 }], notes: 'Reposición' });
-    expect(toTransferInput({ ...draft(), direction: 'return' }, locations)).toEqual({ fromLocationId: 'post', toLocationId: 'central', quantities: [{ catalogId: 'ram', companyId: 'comp-1', quantity: 2 }] });
+    expect(toTransferInput({ ...draft(), fromLocationId: 'post', toLocationId: 'central' }, locations)).toEqual({ fromLocationId: 'post', toLocationId: 'central', quantities: [{ catalogId: 'ram', companyId: 'comp-1', quantity: 2 }] });
+    expect(toTransferInput({ ...draft(), fromLocationId: 'post', toLocationId: 'post-2' }, locations)).toEqual({ fromLocationId: 'post', toLocationId: 'post-2', quantities: [{ catalogId: 'ram', companyId: 'comp-1', quantity: 2 }] });
   });
   it('bloquea stock desconocido, excedido, fraccionario, empresa faltante, tipo incorrecto y rutas inválidas', () => {
     for (const line of [{ quantity: 6, available: 5 }, { quantity: 1.5, available: 5 }, { quantity: 1, available: null }, { quantity: 0, available: 5 }, { companyId: '', quantity: 1, available: 5 }]) expect(validateTransferDraft({ ...draft(), quantities: [lineBase(line)] }, locations)).toBeTruthy();
-    expect(validateTransferDraft(draft(), [...locations, { ...locations[0], id: 'other-central' }])).toBeTruthy();
+    expect(validateTransferDraft({ ...draft(), toLocationId: 'central' }, locations)).toBeTruthy();
     expect(validateTransferDraft(draft(), locations.map(item => ({ ...item, active: false })))).toBeTruthy();
     expect(validateTransferDraft({ ...draft(), quantities: [lineBase({ catalog: { ...catalog, isSerialized: true }, quantity: 1 })] }, locations)).toBeTruthy();
   });
@@ -124,11 +126,12 @@ describe('confirmación segura', () => {
     expect(mocks.create).not.toHaveBeenCalled();
   });
 });
-async function selectQuantity(direction = 'supply') {
+async function selectQuantity(fromLocationId = 'central', toLocationId = 'post') {
   render(<MemoryRouter><TransferCreatePage /></MemoryRouter>);
-  await screen.findByRole('option', { name: 'Puesto 212' });
-  fireEvent.change(screen.getByLabelText('Operación'), { target: { value: direction } });
-  fireEvent.change(screen.getByLabelText('Puesto'), { target: { value: 'post' } });
+  const originSelect = await screen.findByLabelText('Origen');
+  await within(originSelect).findByRole('option', { name: 'Puesto 212 (Puesto)' });
+  fireEvent.change(originSelect, { target: { value: fromLocationId } });
+  fireEvent.change(screen.getByLabelText('Destino'), { target: { value: toLocationId } });
   fireEvent.click(screen.getByRole('button', { name: 'Elegir memoria' }));
   await screen.findByRole('option', { name: /Mundo Portátil/ });
   fireEvent.change(screen.getByLabelText('Empresa de origen / RUC'), { target: { value: 'comp-1' } });
@@ -137,9 +140,13 @@ async function selectQuantity(direction = 'supply') {
   fireEvent.click(screen.getByRole('button', { name: 'Agregar producto' }));
 }
 describe('registro accesible de traslados', () => {
-  it.each(['supply', 'return'])('revisa, permite cerrar y confirma %s con stock reciente', async direction => {
-    if (direction === 'return') mocks.create.mockResolvedValue({ ...receipt(), fromLocationId: 'post', fromLocationName: 'Puesto 212', toLocationId: 'central', toLocationName: 'Almacén' });
-    await selectQuantity(direction);
+  it.each([
+    { label: 'supply', from: 'central', to: 'post', fromName: 'Almacén', toName: 'Puesto 212' },
+    { label: 'return', from: 'post', to: 'central', fromName: 'Puesto 212', toName: 'Almacén' },
+    { label: 'puesto-to-puesto', from: 'post', to: 'post-2', fromName: 'Puesto 212', toName: 'Puesto 215' },
+  ])('revisa, permite cerrar y confirma $label con stock reciente', async ({ from, to, fromName, toName }) => {
+    mocks.create.mockResolvedValue({ ...receipt(), fromLocationId: from, fromLocationName: fromName, toLocationId: to, toLocationName: toName });
+    await selectQuantity(from, to);
     fireEvent.click(screen.getByRole('button', { name: 'Revisar traslado' }));
     let dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Memoria RAM · 2 unidades')).toBeTruthy();
@@ -150,7 +157,7 @@ describe('registro accesible de traslados', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Confirmar traslado' }));
     await screen.findByText('TR-BACKEND');
     expect(mocks.create).toHaveBeenCalledTimes(1);
-    expect(mocks.create).toHaveBeenCalledWith({ fromLocationId: direction === 'supply' ? 'central' : 'post', toLocationId: direction === 'supply' ? 'post' : 'central', quantities: [{ catalogId: 'ram', companyId: 'comp-1', quantity: 2 }] });
+    expect(mocks.create).toHaveBeenCalledWith({ fromLocationId: from, toLocationId: to, quantities: [{ catalogId: 'ram', companyId: 'comp-1', quantity: 2 }] });
     expect(mocks.stock.mock.calls.length).toBeGreaterThanOrEqual(3);
   });
   it('stock cambiado antes de confirmar conserva guía y exige corrección', async () => {
@@ -169,8 +176,10 @@ describe('registro accesible de traslados', () => {
       items: [{ id: 'line-serial', catalogId: 'laptop', hardwareItemId: 'unit', serialNumber: 'SN123', quantity: 1, sku: 'LAP', brand: 'Dell', model: 'Inspiron' }],
     });
     render(<MemoryRouter><TransferCreatePage /></MemoryRouter>);
-    await screen.findByRole('option', { name: 'Puesto 212' });
-    fireEvent.change(screen.getByLabelText('Puesto'), { target: { value: 'post' } });
+    const originSelect = await screen.findByLabelText('Origen');
+    await within(originSelect).findByRole('option', { name: 'Puesto 212 (Puesto)' });
+    fireEvent.change(originSelect, { target: { value: 'central' } });
+    fireEvent.change(screen.getByLabelText('Destino'), { target: { value: 'post' } });
     fireEvent.change(screen.getByLabelText('Serie o código de unidad (escáner o teclado)'), { target: { value: 'SN123' } });
     fireEvent.click(screen.getByRole('button', { name: 'Agregar unidad' }));
     await screen.findByText('Laptop');
@@ -193,21 +202,23 @@ describe('registro accesible de traslados', () => {
     expect(mocks.locations).not.toHaveBeenCalled();
   });
 
-  it('cambiar de operación o navegar no muestra alertas ni confirmaciones', async () => {
+  it('cambiar de ruta o navegar no muestra alertas ni confirmaciones', async () => {
     const confirmSpy = vi.spyOn(window, 'confirm');
     render(<MemoryRouter><TransferCreatePage /></MemoryRouter>);
-    await screen.findByRole('option', { name: 'Puesto 212' });
+    const originSelect = await screen.findByLabelText('Origen');
+    await within(originSelect).findByRole('option', { name: 'Puesto 212 (Puesto)' });
 
-    // Seleccionar puesto
-    fireEvent.change(screen.getByLabelText('Puesto'), { target: { value: 'post' } });
+    // Seleccionar origen y destino
+    fireEvent.change(originSelect, { target: { value: 'central' } });
+    fireEvent.change(screen.getByLabelText('Destino'), { target: { value: 'post' } });
 
     // Agregar observaciones
     const notesInput = screen.getByLabelText('Observaciones (opcional)');
     fireEvent.change(notesInput, { target: { value: 'Traslado de prueba' } });
 
-    // Cambiar de operación directamente a devolución sin diálogos ni confirmaciones
-    const operationSelect = screen.getByLabelText('Operación');
-    fireEvent.change(operationSelect, { target: { value: 'return' } });
+    // Cambiar ruta entre puestos directamente sin diálogos ni confirmaciones
+    fireEvent.change(originSelect, { target: { value: 'post' } });
+    fireEvent.change(screen.getByLabelText('Destino'), { target: { value: 'post-2' } });
 
     expect(confirmSpy).not.toHaveBeenCalled();
     expect(screen.queryByRole('dialog', { name: /¿Salir/i })).not.toBeInTheDocument();

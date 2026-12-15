@@ -66,7 +66,7 @@ export function TransferHistoryPage() {
         <div>
           <h1 className="text-2xl font-semibold text-slate-900">Traslados</h1>
           <p className="mt-0.5 text-sm text-slate-600">
-            Historial de envíos a puestos y devoluciones al almacén.
+            Historial de envíos, devoluciones y traslados entre puestos.
           </p>
         </div>
         <Can roles={TRANSFER_EXECUTOR_ROLES}>

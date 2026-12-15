@@ -20,16 +20,16 @@ it('preserves the official stock summary instead of adding serialized counts aga
   expect(apiClient.get).toHaveBeenCalledWith('/catalog/id', { signal, timeout: 10_000 });
 });
 it('creates without name or a required SKU and propagates API conflicts', async () => {
-  const payload = { name: 'Obsolete client field', sku: 'Stale code', basePrice: 2350, brand: 'Acer', model: 'Aspire 5', categoryId: 'category' };
-  vi.mocked(apiClient.post).mockResolvedValueOnce({ data: wireItem }).mockRejectedValueOnce({ status: 409 });
-  expect(await createCatalogItem(payload)).toMatchObject({ sku: 'MP-CAT-ABC123', name: 'Acer Aspire 5' });
-  expect(apiClient.post).toHaveBeenCalledWith('/catalog', { brand: 'Acer', model: 'Aspire 5', categoryId: 'category' });
+  const payload = { name: 'Obsolete client field', sku: 'Stale code', basePrice: 2350, brand: 'Acer', model: 'Aspire 5', categoryId: 'category', description: 'Teclado español' };
+  vi.mocked(apiClient.post).mockResolvedValueOnce({ data: { ...wireItem, description: 'Teclado español' } }).mockRejectedValueOnce({ status: 409 });
+  expect(await createCatalogItem(payload)).toMatchObject({ sku: 'MP-CAT-ABC123', name: 'Acer Aspire 5', description: 'Teclado español' });
+  expect(apiClient.post).toHaveBeenCalledWith('/catalog', { brand: 'Acer', model: 'Aspire 5', categoryId: 'category', description: 'Teclado español' });
   await expect(createCatalogItem(payload)).rejects.toEqual({ status: 409 });
 });
 it('updates supported catalog fields while stripping obsolete fields', async () => {
-  const payload = { brand: 'Acer nuevo', ramCapacity: '32 GB', name: 'Stale display label', sku: 'NB-ACER-V2', isSerialized: false };
-  vi.mocked(apiClient.patch).mockResolvedValueOnce({ data: { ...wireItem, sku: 'NB-ACER-V2', brand: 'Acer nuevo', ramCapacity: '32 GB', isSerialized: false } }).mockRejectedValueOnce({ status: 403 });
-  expect(await updateCatalogItem('item', payload)).toMatchObject({ name: 'Acer nuevo Aspire 5', sku: 'NB-ACER-V2', ramCapacity: '32 GB', isSerialized: false });
-  expect(apiClient.patch).toHaveBeenCalledWith('/catalog/item', { brand: 'Acer nuevo', ramCapacity: '32 GB', isSerialized: false });
+  const payload = { brand: 'Acer nuevo', ramCapacity: '32 GB', description: 'Actualizada', name: 'Stale display label', sku: 'NB-ACER-V2', isSerialized: false };
+  vi.mocked(apiClient.patch).mockResolvedValueOnce({ data: { ...wireItem, sku: 'NB-ACER-V2', brand: 'Acer nuevo', ramCapacity: '32 GB', description: 'Actualizada', isSerialized: false } }).mockRejectedValueOnce({ status: 403 });
+  expect(await updateCatalogItem('item', payload)).toMatchObject({ name: 'Acer nuevo Aspire 5', sku: 'NB-ACER-V2', ramCapacity: '32 GB', description: 'Actualizada', isSerialized: false });
+  expect(apiClient.patch).toHaveBeenCalledWith('/catalog/item', { brand: 'Acer nuevo', ramCapacity: '32 GB', description: 'Actualizada', isSerialized: false });
   await expect(updateCatalogItem('item', payload)).rejects.toEqual({ status: 403 });
 });

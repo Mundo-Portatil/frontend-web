@@ -34,6 +34,7 @@ export function CatalogDetailPanel({ id, onClose, initialDetail }: { id: string;
     ['Almacenamiento', detail.item.storageCapacity],
     ['Tarjeta gráfica', detail.item.gpu],
     ['Pantalla', detail.item.screenSize],
+    ['Descripción', detail.item.description],
   ].filter(([, value]) => typeof value === 'string' && value.trim().length > 0) : [];
 
   return (
@@ -89,7 +90,7 @@ export function CatalogDetailPanel({ id, onClose, initialDetail }: { id: string;
               <summary className="w-full cursor-pointer rounded-lg px-3 py-3 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">Características técnicas</summary>
               <dl className="grid min-w-0 gap-3 px-3 pb-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
                 {technicalFields.map(([label, value]) => (
-                  <div key={label} className="min-w-0">
+                  <div key={label} className={label === 'Descripción' ? 'min-w-0 sm:col-span-2 lg:col-span-3' : 'min-w-0'}>
                     <dt className="text-slate-500">{label}</dt>
                     <dd className="mt-0.5 break-words font-medium text-slate-900">{value}</dd>
                   </div>

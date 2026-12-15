@@ -4,7 +4,7 @@ import { Can } from '../../../components/guards/Can';
 import { LABEL_CLASS, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS, TEXT_INPUT_CLASS } from '../../../utils/formStyles';
 import { useAuthStore } from '../../../stores/authStore';
 import { TRANSFER_EXECUTOR_ROLES } from '../permissions';
-import { emptyTransferDraft, transferDraftReducer, type TransferDraft } from '../draftModels';
+import { emptyTransferDraft, transferDraftReducer } from '../draftModels';
 import { getTransferRoute, validateTransferDraft } from '../validation';
 import { useTransferLocations } from '../hooks/useTransferResources';
 import { useCreateTransfer } from '../hooks/useCreateTransfer';
@@ -30,17 +30,23 @@ function TransferCreateForm() {
   const hasLines = draft.serials.length > 0 || draft.quantities.length > 0;
   const busy = creation.phase === 'submitting' || stock.loading || confirming;
   const frozen = busy || creation.phase === 'unknown';
-  const centers = resources.data.filter((location) => location.active && location.type === 'ALMACEN_CENTRAL');
-  const posts = resources.data.filter((location) => location.active && location.type === 'PUESTO');
+  const activeLocations = [...resources.data]
+    .filter((location) => location.active)
+    .sort((a, b) => {
+      if (a.type !== b.type) {
+        return a.type === 'ALMACEN_CENTRAL' ? -1 : 1;
+      }
+      return a.name.localeCompare(b.name, 'es');
+    });
 
   // Session changes unmount this account's draft rather than carrying it forward.
   if (owner.current !== user?.id) {
     return <p role="alert">La sesión cambió. Vuelve a abrir el formulario.</p>;
   }
 
-  function changeRoute(direction: TransferDraft['direction'], postId: string) {
+  function changeRoute(fromLocationId: string, toLocationId: string) {
     if (frozen) return;
-    dispatch({ type: 'route', direction, postId });
+    dispatch({ type: 'route', fromLocationId, toLocationId });
     setValidationError('');
     setReviewing(false);
   }
@@ -129,19 +135,14 @@ function TransferCreateForm() {
 
       {resources.loading && <p role="status" className="text-sm text-slate-600">Cargando ubicaciones…</p>}
       {resources.error && <p role="alert" className="text-sm text-red-700">{resources.error}</p>}
-      {!resources.loading && !resources.error && centers.length !== 1 && (
+      {!resources.loading && !resources.error && activeLocations.length < 2 && (
         <p role="alert" className="text-sm text-amber-800">
-          Debe haber un único almacén central activo para registrar traslados.
-        </p>
-      )}
-      {!resources.loading && !resources.error && !posts.length && (
-        <p role="alert" className="text-sm text-amber-800">
-          No hay puestos activos disponibles.
+          Debe haber al menos dos ubicaciones activas para registrar traslados.
         </p>
       )}
 
       <fieldset
-        disabled={frozen || resources.loading || Boolean(resources.error) || centers.length !== 1 || !posts.length}
+        disabled={frozen || resources.loading || Boolean(resources.error) || activeLocations.length < 2}
         className="space-y-5 disabled:opacity-75"
       >
         <legend className="sr-only">Datos del traslado</legend>
@@ -152,29 +153,35 @@ function TransferCreateForm() {
         >
           <div className="grid gap-3 sm:grid-cols-2">
             <label>
-              <span className={LABEL_CLASS}>Operación</span>
+              <span className={LABEL_CLASS}>Origen</span>
               <select
                 className={TEXT_INPUT_CLASS}
-                value={draft.direction}
-                onChange={(event) =>
-                  changeRoute(event.target.value as TransferDraft['direction'], draft.postId)
-                }
+                value={draft.fromLocationId}
+                onChange={(event) => {
+                  const nextFrom = event.target.value;
+                  const nextTo = draft.toLocationId === nextFrom ? '' : draft.toLocationId;
+                  changeRoute(nextFrom, nextTo);
+                }}
               >
-                <option value="supply">Enviar a un puesto</option>
-                <option value="return">Devolver al almacén</option>
+                <option value="">Selecciona un origen</option>
+                {activeLocations.map((location) => (
+                  <option key={location.id} value={location.id}>
+                    {location.name} ({location.type === 'ALMACEN_CENTRAL' ? 'Almacén Central' : 'Puesto'})
+                  </option>
+                ))}
               </select>
             </label>
             <label>
-              <span className={LABEL_CLASS}>Puesto</span>
+              <span className={LABEL_CLASS}>Destino</span>
               <select
                 className={TEXT_INPUT_CLASS}
-                value={draft.postId}
-                onChange={(event) => changeRoute(draft.direction, event.target.value)}
+                value={draft.toLocationId}
+                onChange={(event) => changeRoute(draft.fromLocationId, event.target.value)}
               >
-                <option value="">Selecciona un puesto</option>
-                {posts.map((post) => (
-                  <option key={post.id} value={post.id}>
-                    {post.name}
+                <option value="">Selecciona un destino</option>
+                {activeLocations.map((location) => (
+                  <option key={location.id} value={location.id} disabled={location.id === draft.fromLocationId}>
+                    {location.name} ({location.type === 'ALMACEN_CENTRAL' ? 'Almacén Central' : 'Puesto'})
                   </option>
                 ))}
               </select>
@@ -191,7 +198,7 @@ function TransferCreateForm() {
             </div>
           ) : (
             <p className="mt-3 text-sm text-slate-500">
-              Selecciona un puesto para definir el origen y destino del traslado.
+              Selecciona el origen y el destino para definir la ruta del traslado.
             </p>
           )}
         </section>

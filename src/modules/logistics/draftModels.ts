@@ -2,12 +2,12 @@ import type { CatalogItem, HardwareItem } from '../inventory';
 export interface QuantityLine { catalog: CatalogItem; companyId: string; companyName: string; companyRuc?: string; quantity: number; available: number | null }
 export const quantityLineKey = (catalogId: string, companyId: string) => `${catalogId}:${companyId}`;
 export interface TransferDraft {
-  direction: 'supply' | 'return'; postId: string; serials: HardwareItem[];
+  fromLocationId: string; toLocationId: string; serials: HardwareItem[];
   quantities: QuantityLine[]; notes: string;
 }
-export const emptyTransferDraft = (): TransferDraft => ({ direction: 'supply', postId: '', serials: [], quantities: [], notes: '' });
+export const emptyTransferDraft = (): TransferDraft => ({ fromLocationId: '', toLocationId: '', serials: [], quantities: [], notes: '' });
 export type DraftAction =
-  | { type: 'route'; direction: TransferDraft['direction']; postId: string }
+  | { type: 'route'; fromLocationId: string; toLocationId: string }
   | { type: 'serial'; item: HardwareItem }
   | { type: 'quantity'; line: QuantityLine }
   | { type: 'editQuantity'; catalogId: string; companyId: string; quantity: number }
@@ -17,7 +17,7 @@ export type DraftAction =
   | { type: 'reset' };
 export function transferDraftReducer(state: TransferDraft, action: DraftAction): TransferDraft {
   switch (action.type) {
-    case 'route': return { ...emptyTransferDraft(), direction: action.direction, postId: action.postId };
+    case 'route': return { ...emptyTransferDraft(), fromLocationId: action.fromLocationId, toLocationId: action.toLocationId };
     case 'serial': return state.serials.some(item => item.id === action.item.id) ? state : { ...state, serials: [...state.serials, action.item] };
     case 'quantity': {
       if (action.line.catalog.isSerialized) return state;
