@@ -401,3 +401,38 @@ it('shows processor, GPU and screen size alongside RAM and storage in the existi
     }),
   ).toBeInTheDocument();
 });
+
+it('rejects quantity 0 on inbound and allows registering a new model with optional description', async () => {
+  const user = userEvent.setup();
+  mount();
+  await screen.findByText(/Destino: Principal/);
+  await user.click(screen.getByLabelText('Modelo nuevo'));
+  await user.clear(screen.getByLabelText('Cantidad que ingresa'));
+  await user.type(screen.getByLabelText('Cantidad que ingresa'), '0');
+  for (const [label, value] of [['Marca *', 'Asus'], ['Modelo *', 'ZenBook 14']]) {
+    await user.type(screen.getByLabelText(label), value);
+  }
+  await user.selectOptions(screen.getByLabelText('Categoría *'), 'category');
+  await user.click(screen.getByText('Características técnicas (opcional)'));
+  await user.type(screen.getByLabelText('Descripción'), 'Equipo ultradelgado con cargador USB-C');
+  await user.click(screen.getByRole('button', { name: 'Continuar con el ingreso' }));
+
+  await user.type(screen.getByLabelText('Precio de compra (S/) *'), '3200');
+  await user.click(screen.getByRole('button', { name: 'Revisar ingreso' }));
+  expect(await screen.findByText('Indica una cantidad entera mayor que cero.')).toBeInTheDocument();
+  expect(receiveInventory).not.toHaveBeenCalled();
+
+  await user.clear(screen.getByLabelText('Cantidad que ingresa'));
+  await user.type(screen.getByLabelText('Cantidad que ingresa'), '1');
+  await user.type(within(screen.getByRole('group', { name: 'Unidad 1' })).getByLabelText(/Número de serie \*/), 'ZB-001');
+  await user.selectOptions(screen.getByLabelText('Empresa de facturación *'), company.id);
+  await user.click(screen.getByRole('button', { name: 'Revisar ingreso' }));
+  expect(await screen.findByText('Equipo ultradelgado con cargador USB-C', { selector: 'dd' })).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Confirmar ingreso' }));
+  await screen.findByText('Ingreso registrado correctamente.');
+  expect(createCatalogItem).toHaveBeenCalledWith(expect.objectContaining({
+    brand: 'Asus',
+    model: 'ZenBook 14',
+    description: 'Equipo ultradelgado con cargador USB-C',
+  }));
+});

@@ -58,7 +58,7 @@ export function SaleDetailPage() {
   }, [id, companyId, revision]);
 
   return (
-    <section className="space-y-5">
+    <section className="space-y-5 print:space-y-0">
       <header className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div>
           <h1 className="text-xl font-bold text-slate-900">Detalle de venta</h1>
@@ -89,7 +89,7 @@ export function SaleDetailPage() {
         <LoadingState message="Cargando comprobante…" />
       ) : (
         detail && (
-          <div className="grid min-w-0 gap-5 lg:grid-cols-12">
+          <div className="grid min-w-0 gap-5 lg:grid-cols-12 print:block">
             <section className="min-w-0 space-y-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 lg:col-span-6 print:hidden">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                 <h2 className="font-mono text-lg font-bold text-slate-900">{detail.receiptNumber}</h2>
@@ -137,7 +137,7 @@ export function SaleDetailPage() {
               </div>
             </section>
 
-            <div className="min-w-0 lg:col-span-6">
+            <div className="min-w-0 lg:col-span-6 print:w-full">
               {receipt && <SaleReceiptView receipt={receipt} />}
             </div>
           </div>

@@ -163,6 +163,55 @@ it('allows selecting a billing company when a quantity model has stock from mult
   expect(createLabelsPreviewPages).toHaveBeenLastCalledWith([expect.objectContaining({ ingressDate: '2026-11-29T10:00:00.000Z' })], expect.any(Object));
 });
 
+it('includes model and technical specs (without description) when generating printable labels', async () => {
+  const laptopWithSpecs: CatalogItem = {
+    ...product,
+    id: 'laptop-specs',
+    name: 'Lenovo LOQ 15IAX9',
+    brand: 'Lenovo',
+    model: 'LOQ 15IAX9',
+    sku: 'LOQ-15',
+    processor: 'i5 12450HX',
+    ramCapacity: '8GB DDR5',
+    storageCapacity: '512GB SSD',
+    gpu: 'RTX 3050',
+    screenSize: '15.6"',
+    description: 'NO DEBE SALIR EN ETIQUETA',
+    isSerialized: false,
+  };
+  vi.mocked(listCatalog).mockResolvedValue({ items: [laptopWithSpecs], total: 1, page: 1, limit: 50 });
+  vi.mocked(getModelLabels).mockResolvedValue([
+    {
+      catalogId: laptopWithSpecs.id,
+      barcodeValue: laptopWithSpecs.sku,
+      title: 'Lenovo LOQ 15IAX9',
+      specsSummary: 'i5 12450HX | 8GB DDR5 | 512GB SSD | RTX 3050 | 15.6"',
+      locationName: 'Central',
+      purchasePrice: null,
+      copyNumber: 1,
+      totalCopies: 1,
+      entryDate: '2026-11-25T12:00:00.000Z',
+    },
+  ]);
+
+  const user = userEvent.setup();
+  render(<InventoryLabelsPage />);
+  await user.click(screen.getByRole('combobox', { name: 'Buscar producto para etiquetas' }));
+  await user.click(await screen.findByRole('option', { name: /Lenovo LOQ 15IAX9/ }));
+  await user.click(screen.getByRole('button', { name: 'Vista previa' }));
+
+  await waitFor(() => expect(createLabelsPreviewPages).toHaveBeenCalled());
+  const [sentLabels] = vi.mocked(createLabelsPreviewPages).mock.calls[0];
+  expect(sentLabels[0]).toEqual(
+    expect.objectContaining({
+      title: 'Lenovo',
+      reference: 'LOQ 15IAX9',
+      specsSummary: 'i5 12450HX | 8GB DDR5 | 512GB SSD | RTX 3050 | 15.6"',
+    }),
+  );
+  expect(JSON.stringify(sentLabels[0])).not.toContain('NO DEBE SALIR EN ETIQUETA');
+});
+
 it('prefers entryDate returned by getBatchLabels for serialized units', async () => {
   vi.mocked(getBatchLabels).mockResolvedValue([{ ...label, entryDate: '2026-12-01T08:00:00.000Z' }]);
   const user = await choose(true);

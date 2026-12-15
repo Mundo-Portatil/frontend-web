@@ -40,7 +40,7 @@ it('shows only populated RAM characteristics and preserves zero general values',
 
 it('keeps laptop technical values in a compact expandable section regardless of category name', async () => {
   vi.mocked(getCatalogDetail).mockResolvedValue({ ...detail, categoryName: 'Portátiles de trabajo', item: {
-    ...item, name: 'Laptop de trabajo', processor: 'Intel i5', ramCapacity: '16 GB', storageCapacity: '512 GB', gpu: 'Iris Xe', screenSize: '15.6 pulgadas',
+    ...item, name: 'Laptop de trabajo', processor: 'Intel i5', ramCapacity: '16 GB', storageCapacity: '512 GB', gpu: 'Iris Xe', screenSize: '15.6 pulgadas', description: 'Chasis metálico',
   } });
   const user = userEvent.setup();
   render(<CatalogDetailPanel id="product" onClose={vi.fn()} />);
@@ -50,7 +50,7 @@ it('keeps laptop technical values in a compact expandable section regardless of 
   expect(summary).toHaveClass('w-full', 'cursor-pointer', 'hover:bg-slate-50');
   expect(summary.closest('details')).not.toHaveAttribute('open');
   await user.click(summary);
-  for (const value of ['Intel i5', '16 GB', '512 GB', 'Iris Xe', '15.6 pulgadas']) {
+  for (const value of ['Intel i5', '16 GB', '512 GB', 'Iris Xe', '15.6 pulgadas', 'Chasis metálico']) {
     expect(screen.getByText(value)).toBeVisible();
   }
 });

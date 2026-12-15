@@ -3,15 +3,15 @@ import { quantityLineKey, type TransferDraft } from './draftModels';
 import type { CreateDirectTransferInput, TransferDetail } from './models';
 
 export function getTransferRoute(draft: TransferDraft, locations: Location[]) {
-  const centers = locations.filter(location => location.active && location.type === 'ALMACEN_CENTRAL');
-  const post = locations.find(location => location.id === draft.postId && location.active && location.type === 'PUESTO');
-  if (centers.length !== 1 || !post) return null;
-  return draft.direction === 'supply' ? { from: centers[0], to: post } : { from: post, to: centers[0] };
+  const from = locations.find(location => location.id === draft.fromLocationId && location.active);
+  const to = locations.find(location => location.id === draft.toLocationId && location.active);
+  if (!from || !to || from.id === to.id) return null;
+  return { from, to };
 }
 
 export function validateTransferDraft(draft: TransferDraft, locations: Location[]): string | null {
   const route = getTransferRoute(draft, locations);
-  if (!route) return 'Selecciona una ruta válida entre el almacén central y un puesto activo.';
+  if (!route) return 'Selecciona una ubicación de origen y una de destino activas y distintas.';
   if (!draft.serials.length && !draft.quantities.length) return 'Agrega al menos un producto.';
   if (new Set(draft.serials.map(item => item.id)).size !== draft.serials.length || new Set(draft.quantities.map(line => quantityLineKey(line.catalog.id, line.companyId))).size !== draft.quantities.length) return 'Hay productos y empresas repetidos. Revisa la selección.';
   if (draft.serials.some(item => item.locationId !== route.from.id || item.status !== 'EN_STOCK')) return 'Una unidad no está disponible para salir de este origen.';

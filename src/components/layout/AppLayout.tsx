@@ -172,16 +172,16 @@ export function AppLayout({ children }: { children?: ReactNode }) {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-slate-100">
+    <div className="flex min-h-dvh flex-col bg-slate-100 print:min-h-0 print:bg-white">
       <div inert={isMobileMenuOpen ? true : undefined} className="flex flex-1 flex-col">
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-brand-800 focus:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+          className="sr-only print:hidden focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-brand-800 focus:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
         >
           Saltar al contenido
         </a>
 
-        <header className="sticky top-0 z-40 bg-brand-950 shadow-sm">
+        <header className="sticky top-0 z-40 bg-brand-950 shadow-sm print:hidden">
           <div className="flex items-center gap-3 px-3 py-2 sm:px-4 lg:py-3 lg:px-6">
             <div className="flex min-w-0 flex-1 items-center gap-2.5 lg:flex-initial">
               <BrandLogo height={30} tone="white" variant="mark" />
@@ -243,7 +243,7 @@ export function AppLayout({ children }: { children?: ReactNode }) {
           <aside
             id="app-sidebar"
             aria-label="Menú lateral"
-            className={`hidden shrink-0 flex-col border-r border-slate-200 bg-white transition-[width] duration-200 ease-out lg:flex ${
+            className={`hidden shrink-0 flex-col border-r border-slate-200 bg-white transition-[width] duration-200 ease-out lg:flex print:hidden lg:print:hidden ${
               isCollapsed ? 'w-20' : 'w-64'
             }`}
           >
@@ -277,7 +277,7 @@ export function AppLayout({ children }: { children?: ReactNode }) {
             ref={mainRef}
             id="main-content"
             tabIndex={-1}
-            className="min-w-0 flex-1 px-4 py-6 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500 sm:px-6 sm:py-8 lg:px-8"
+            className="min-w-0 flex-1 px-4 py-6 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500 sm:px-6 sm:py-8 lg:px-8 print:p-0"
           >
             {children ?? <Outlet />}
           </main>
@@ -285,7 +285,7 @@ export function AppLayout({ children }: { children?: ReactNode }) {
       </div>
 
       {user && isMobileMenuOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
+        <div className="fixed inset-0 z-50 lg:hidden print:hidden">
           <button
             type="button"
             tabIndex={-1}

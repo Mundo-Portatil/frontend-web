@@ -4,6 +4,7 @@ import { asAppError } from '../../../services/api/errors';
 import { LABEL_CLASS, PRIMARY_BUTTON_CLASS, TEXT_INPUT_CLASS } from '../../../utils/formStyles';
 import type { Location } from '../../foundation/locations/models';
 import {
+  formatCatalogExtendedSpecs,
   getAvailableSerials,
   listQuantityStock,
   type AvailableSerialItem,
@@ -16,7 +17,7 @@ import {
   type SaleDraftLine,
   type SerialSaleLine,
 } from '../draftModels';
-import type { GiftKit, GiftKitItem } from '../giftKitModels';
+import type { GiftKit } from '../giftKitModels';
 import { listGiftKits } from '../services/giftKitService';
 
 interface SaleGiftKitPickerProps {
@@ -29,6 +30,10 @@ interface SaleGiftKitPickerProps {
 interface KitItemResources {
   stocks: QuantityStock[];
   serials: AvailableSerialItem[];
+}
+
+function getItemResourceKey(kitId: string, catalogId: string, locationId: string): string {
+  return `${kitId}|${catalogId}|${locationId}`;
 }
 
 export function SaleGiftKitPicker({
@@ -44,15 +49,13 @@ export function SaleGiftKitPicker({
   });
 
   const [selectedKitId, setSelectedKitId] = useState('');
-  const [overrideLocationId, setOverrideLocationId] = useState<string | null>(null);
-  const sourceLocationId = overrideLocationId ?? (saleLocationId || (locations[0]?.id ?? ''));
+  const [locationOverrides, setLocationOverrides] = useState<Record<string, string>>({});
+  const defaultLocationId = saleLocationId || (locations[0]?.id ?? '');
 
-  const resourceKey = selectedKitId && sourceLocationId ? `${selectedKitId}|${sourceLocationId}` : '';
   const [resourcesState, setResourcesState] = useState<{
-    key: string;
-    map: Record<string, KitItemResources>;
-    error: string;
-  }>({ key: '', map: {}, error: '' });
+    entries: Record<string, KitItemResources>;
+    errors: Record<string, string>;
+  }>({ entries: {}, errors: {} });
   const [qtyCompanyByCatalog, setQtyCompanyByCatalog] = useState<Record<string, string>>({});
   const [serialSelections, setSerialSelections] = useState<Record<string, string[]>>({});
 
@@ -86,101 +89,158 @@ export function SaleGiftKitPicker({
       .map((line) => line.hardwareItemId),
   );
 
+  const getItemLocationId = (catalogId: string): string =>
+    locationOverrides[catalogId] ?? defaultLocationId;
+
+  const getLocationName = (locationId: string): string =>
+    locations.find((loc) => loc.id === locationId)?.name ?? 'Sede';
+
+  const targetEntries = selectedKit
+    ? selectedKit.items.map((item) => {
+        const locationId = getItemLocationId(item.catalogId);
+        return {
+          item,
+          locationId,
+          key: getItemResourceKey(selectedKit.id, item.catalogId, locationId),
+        };
+      })
+    : [];
+
+  const missingTargets = targetEntries.filter(
+    (entry) =>
+      Boolean(entry.locationId) &&
+      !resourcesState.entries[entry.key] &&
+      !resourcesState.errors[entry.key],
+  );
+  const missingSignature = missingTargets.map((entry) => entry.key).join('||');
+
   useEffect(() => {
-    if (!selectedKit || !sourceLocationId || !resourceKey) {
+    if (!missingSignature || !selectedKit) {
       return;
     }
 
     const controller = new AbortController();
 
-    void Promise.all(
-      selectedKit.items.map(async (item) => {
+    void Promise.allSettled(
+      missingTargets.map(async ({ item, locationId, key }) => {
         if (item.isSerialized) {
-          const serials = await getAvailableSerials(item.catalogId, sourceLocationId, controller.signal);
-          return [item.catalogId, { stocks: [], serials }] as const;
+          const serials = await getAvailableSerials(item.catalogId, locationId, controller.signal);
+          return { item, key, resources: { stocks: [], serials } as KitItemResources };
         }
         const stockPage = await listQuantityStock(
-          { locationId: sourceLocationId, catalogItemId: item.catalogId, page: 1, limit: 100 },
+          { locationId, catalogItemId: item.catalogId, page: 1, limit: 100 },
           controller.signal,
         );
         const stocks = stockPage.items.filter(
           (row) =>
-            row.locationId === sourceLocationId &&
+            row.locationId === locationId &&
             row.catalogId === item.catalogId &&
             Boolean(row.companyId) &&
             row.quantity > 0,
         );
-        return [item.catalogId, { stocks, serials: [] }] as const;
+        return { item, key, resources: { stocks, serials: [] } as KitItemResources };
       }),
-    )
-      .then((entries) => {
-        if (controller.signal.aborted) return;
-        const map: Record<string, KitItemResources> = Object.fromEntries(entries);
-        setResourcesState({ key: resourceKey, map, error: '' });
+    ).then((results) => {
+      if (controller.signal.aborted) return;
 
-        const nextCompanies: Record<string, string> = {};
-        const nextSerials: Record<string, string[]> = {};
-        const currentCartCompany = getOwnCompanyIds(lines)[0] ?? '';
-        const usedSerialIds = new Set(
-          lines
-            .filter((line): line is SerialSaleLine => line.kind === 'serial')
-            .map((line) => line.hardwareItemId),
-        );
+      const addedEntries: Record<string, KitItemResources> = {};
+      const addedErrors: Record<string, string> = {};
+      const nextCompanies: Record<string, string> = {};
+      const nextSerials: Record<string, string[]> = {};
+      const currentCartCompany = getOwnCompanyIds(lines)[0] ?? '';
+      const usedSerialIds = new Set(
+        lines
+          .filter((line): line is SerialSaleLine => line.kind === 'serial')
+          .map((line) => line.hardwareItemId),
+      );
 
-        for (const item of selectedKit.items) {
-          const res = map[item.catalogId];
-          if (!item.isSerialized) {
-            const matching = currentCartCompany
-              ? res.stocks.find((row) => row.companyId === currentCartCompany)
-              : res.stocks.length === 1
-                ? res.stocks[0]
-                : undefined;
-            if (matching?.companyId) {
-              nextCompanies[item.catalogId] = matching.companyId;
-            }
-          } else {
-            const eligible = res.serials.filter(
-              (s) =>
-                !usedSerialIds.has(s.id) &&
-                (!currentCartCompany || s.companyId === currentCartCompany),
-            );
-            nextSerials[item.catalogId] = Array.from(
-              { length: item.quantity },
-              (_, idx) => eligible[idx]?.id ?? '',
-            );
-          }
+      results.forEach((result, index) => {
+        const target = missingTargets[index];
+        if (!target) return;
+
+        if (result.status === 'rejected') {
+          addedErrors[target.key] = asAppError(result.reason).message;
+          return;
         }
 
-        setQtyCompanyByCatalog(nextCompanies);
-        setSerialSelections(nextSerials);
-      })
-      .catch((failure: unknown) => {
-        if (!controller.signal.aborted) {
-          setResourcesState({ key: resourceKey, map: {}, error: asAppError(failure).message });
+        const { item, key, resources } = result.value;
+        addedEntries[key] = resources;
+
+        if (!item.isSerialized) {
+          const matching = currentCartCompany
+            ? resources.stocks.find((row) => row.companyId === currentCartCompany)
+            : resources.stocks.length === 1
+              ? resources.stocks[0]
+              : undefined;
+          nextCompanies[item.catalogId] = matching?.companyId ?? '';
+        } else {
+          const eligible = resources.serials.filter(
+            (s) =>
+              !usedSerialIds.has(s.id) &&
+              (!currentCartCompany || s.companyId === currentCartCompany),
+          );
+          nextSerials[item.catalogId] = Array.from(
+            { length: item.quantity },
+            (_, idx) => eligible[idx]?.id ?? '',
+          );
         }
       });
 
+      setResourcesState((curr) => ({
+        entries: { ...curr.entries, ...addedEntries },
+        errors: { ...curr.errors, ...addedErrors },
+      }));
+      if (Object.keys(nextCompanies).length > 0) {
+        setQtyCompanyByCatalog((curr) => ({ ...curr, ...nextCompanies }));
+      }
+      if (Object.keys(nextSerials).length > 0) {
+        setSerialSelections((curr) => ({ ...curr, ...nextSerials }));
+      }
+    });
+
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [resourceKey]);
+  }, [missingSignature]);
 
-  const loadingResources = Boolean(resourceKey) && resourcesState.key !== resourceKey;
-  const resourcesByCatalog = resourcesState.key === resourceKey ? resourcesState.map : {};
-  const resourceError = resourcesState.key === resourceKey ? resourcesState.error : '';
+  const loadingResources = missingTargets.length > 0;
 
-  const sourceLocationName = locations.find((loc) => loc.id === sourceLocationId)?.name ?? 'Sede';
-
-  function getFilteredSerials(item: GiftKitItem): AvailableSerialItem[] {
-    const raw = resourcesByCatalog[item.catalogId]?.serials ?? [];
+  function getFilteredSerials(key: string): AvailableSerialItem[] {
+    const raw = resourcesState.entries[key]?.serials ?? [];
     return raw.filter(
       (s) => !existingSerialIds.has(s.id) && (!ownCompanyId || s.companyId === ownCompanyId),
     );
   }
 
+  function handleItemLocationChange(catalogId: string, nextLocationId: string) {
+    setLocationOverrides((curr) => ({ ...curr, [catalogId]: nextLocationId }));
+    setQtyCompanyByCatalog((curr) => {
+      const next = { ...curr };
+      delete next[catalogId];
+      return next;
+    });
+    setSerialSelections((curr) => {
+      const next = { ...curr };
+      delete next[catalogId];
+      return next;
+    });
+    if (selectedKit) {
+      const nextKey = getItemResourceKey(selectedKit.id, catalogId, nextLocationId);
+      setResourcesState((curr) => {
+        if (!curr.entries[nextKey] && !curr.errors[nextKey]) return curr;
+        const entries = { ...curr.entries };
+        const errors = { ...curr.errors };
+        delete entries[nextKey];
+        delete errors[nextKey];
+        return { entries, errors };
+      });
+    }
+    setLocalError('');
+  }
+
   function handleExpandKit() {
     setLocalError('');
     setFeedback('');
-    if (!selectedKit || !sourceLocationId) return;
+    if (!selectedKit) return;
 
     const inactiveItem = selectedKit.items.find((item) => !item.catalogActive);
     if (inactiveItem) {
@@ -196,9 +256,21 @@ export function SaleGiftKitPicker({
 
     for (const item of selectedKit.items) {
       const itemTitle = `${item.brand} ${item.model}`.trim();
-      const res = resourcesByCatalog[item.catalogId];
+      const itemLocationId = getItemLocationId(item.catalogId);
+      if (!itemLocationId) {
+        setLocalError(`Selecciona la ubicación de retiro para "${itemTitle}".`);
+        return;
+      }
+      const itemLocationName = getLocationName(itemLocationId);
+      const key = getItemResourceKey(selectedKit.id, item.catalogId, itemLocationId);
+      const itemError = resourcesState.errors[key];
+      if (itemError) {
+        setLocalError(itemError);
+        return;
+      }
+      const res = resourcesState.entries[key];
       if (!res) {
-        setLocalError(`Aún se está consultando el stock para ${itemTitle}.`);
+        setLocalError(`Aún se está consultando el stock para ${itemTitle} en ${itemLocationName}.`);
         return;
       }
 
@@ -206,31 +278,32 @@ export function SaleGiftKitPicker({
         const companyId = qtyCompanyByCatalog[item.catalogId] ?? '';
         const stockRow = res.stocks.find((row) => row.companyId === companyId);
         if (!companyId || !stockRow) {
-          setLocalError(`Selecciona la empresa con stock disponible para "${itemTitle}".`);
+          setLocalError(`Selecciona la empresa con stock disponible para "${itemTitle}" en ${itemLocationName}.`);
           return;
         }
         const alreadyQueued = getQueuedQuantityTotal(
           lines,
           item.catalogId,
-          sourceLocationId,
+          itemLocationId,
           companyId,
         );
         const remaining = stockRow.quantity - alreadyQueued;
         if (remaining < item.quantity) {
           setLocalError(
-            `Stock insuficiente para "${itemTitle}" en ${sourceLocationName} (requiere ${item.quantity}, disponible ${Math.max(0, remaining)}).`,
+            `Stock insuficiente para "${itemTitle}" en ${itemLocationName} (requiere ${item.quantity}, disponible ${Math.max(0, remaining)}).`,
           );
           return;
         }
 
         batchCompanyIds.add(companyId);
         const qtyLine: QuantitySaleLine = {
-          lineId: `qty:${item.catalogId}:${sourceLocationId}:${companyId}:gift:${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          lineId: `qty:${item.catalogId}:${itemLocationId}:${companyId}:gift:${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           kind: 'quantity',
           catalogId: item.catalogId,
           label: itemTitle,
-          sourceLocationId,
-          sourceLocationName,
+          specsSummary: formatCatalogExtendedSpecs(item),
+          sourceLocationId: itemLocationId,
+          sourceLocationName: itemLocationName,
           companyId,
           companyName: stockRow.companyName ?? 'Empresa registrada',
           quantity: item.quantity,
@@ -240,14 +313,14 @@ export function SaleGiftKitPicker({
         };
         expandedLines.push(qtyLine);
       } else {
-        const eligible = getFilteredSerials(item);
+        const eligible = getFilteredSerials(key);
         const slots = serialSelections[item.catalogId] ?? [];
         for (let idx = 0; idx < item.quantity; idx += 1) {
           const hwId = slots[idx] ?? '';
           const unit = eligible.find((s) => s.id === hwId);
           if (!unit) {
             setLocalError(
-              `Selecciona la serie ${idx + 1} de ${item.quantity} para "${itemTitle}" en ${sourceLocationName}.`,
+              `Selecciona la serie ${idx + 1} de ${item.quantity} para "${itemTitle}" en ${itemLocationName}.`,
             );
             return;
           }
@@ -264,9 +337,9 @@ export function SaleGiftKitPicker({
             hardwareItemId: unit.id,
             serialNumber: unit.serialNumber,
             label: itemTitle,
-            sourceLocationId: unit.locationId,
-            sourceLocationName:
-              locations.find((loc) => loc.id === unit.locationId)?.name ?? sourceLocationName,
+            specsSummary: formatCatalogExtendedSpecs(item),
+            sourceLocationId: unit.locationId || itemLocationId,
+            sourceLocationName: getLocationName(unit.locationId || itemLocationId),
             companyId: unit.companyId ?? '',
             companyName: unit.companyName ?? 'Empresa registrada',
             unitPrice: 0,
@@ -287,6 +360,7 @@ export function SaleGiftKitPicker({
     onAddLines(expandedLines);
     setFeedback(`Kit "${selectedKit.name}" agregado como regalo (${expandedLines.length} líneas).`);
     setSelectedKitId('');
+    setLocationOverrides({});
   }
 
   return (
@@ -297,12 +371,12 @@ export function SaleGiftKitPicker({
       <div>
         <h2 className="text-base font-semibold text-slate-900">Agregar Kit de Regalo</h2>
         <p className="text-xs text-slate-500">
-          Selecciona un kit activo para expandir sus productos como líneas gratuitas (S/ 0.00).
+          Selecciona un kit activo y la ubicación de retiro de cada producto para agregarlo como regalo (S/ 0.00).
         </p>
       </div>
 
       {loadError && <Notification kind="error">{loadError}</Notification>}
-      {(localError || resourceError) && <Notification kind="error">{localError || resourceError}</Notification>}
+      {localError && <Notification kind="error">{localError}</Notification>}
       {feedback && <Notification kind="success">{feedback}</Notification>}
 
       {loadingKits ? (
@@ -313,46 +387,29 @@ export function SaleGiftKitPicker({
         </p>
       ) : (
         <div className="space-y-4">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label>
-              <span className={LABEL_CLASS}>Kit de regalo *</span>
-              <select
-                className={TEXT_INPUT_CLASS}
-                value={selectedKitId}
-                onChange={(event) => {
-                  setSelectedKitId(event.target.value);
-                  setLocalError('');
-                  setFeedback('');
-                }}
-              >
-                <option value="">Selecciona un kit activo</option>
-                {kits.map((kit) => (
-                  <option key={kit.id} value={kit.id}>
-                    {kit.name} ({kit.items.length} {kit.items.length === 1 ? 'producto' : 'productos'})
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label>
-              <span className={LABEL_CLASS}>Retirar regalo desde</span>
-              <select
-                className={TEXT_INPUT_CLASS}
-                value={sourceLocationId}
-                onChange={(event) => {
-                  const val = event.target.value;
-                  setOverrideLocationId(val === saleLocationId ? null : val);
-                  setLocalError('');
-                }}
-              >
-                {locations.map((loc) => (
-                  <option key={loc.id} value={loc.id}>
-                    {loc.id === saleLocationId ? `${loc.name} (sede de venta)` : loc.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
+          <label className="block max-w-md">
+            <span className={LABEL_CLASS}>Kit de regalo *</span>
+            <select
+              className={TEXT_INPUT_CLASS}
+              value={selectedKitId}
+              onChange={(event) => {
+                setSelectedKitId(event.target.value);
+                setLocationOverrides({});
+                setQtyCompanyByCatalog({});
+                setSerialSelections({});
+                setResourcesState({ entries: {}, errors: {} });
+                setLocalError('');
+                setFeedback('');
+              }}
+            >
+              <option value="">Selecciona un kit activo</option>
+              {kits.map((kit) => (
+                <option key={kit.id} value={kit.id}>
+                  {kit.name} ({kit.items.length} {kit.items.length === 1 ? 'producto' : 'productos'})
+                </option>
+              ))}
+            </select>
+          </label>
 
           {selectedKit && (
             <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
@@ -376,15 +433,20 @@ export function SaleGiftKitPicker({
 
               <ul className="space-y-3">
                 {selectedKit.items.map((item) => {
-                  const res = resourcesByCatalog[item.catalogId];
                   const itemTitle = `${item.brand} ${item.model}`.trim();
+                  const itemLocationId = getItemLocationId(item.catalogId);
+                  const itemLocationName = getLocationName(itemLocationId);
+                  const key = getItemResourceKey(selectedKit.id, item.catalogId, itemLocationId);
+                  const res = resourcesState.entries[key];
+                  const itemError = resourcesState.errors[key];
+                  const itemLoading = Boolean(itemLocationId) && !res && !itemError;
 
                   if (!item.isSerialized) {
                     const stocks = res?.stocks ?? [];
                     const selectedComp = qtyCompanyByCatalog[item.catalogId] ?? '';
                     const stockRow = stocks.find((row) => row.companyId === selectedComp);
-                    const queued = selectedComp
-                      ? getQueuedQuantityTotal(lines, item.catalogId, sourceLocationId, selectedComp)
+                    const queued = selectedComp && itemLocationId
+                      ? getQueuedQuantityTotal(lines, item.catalogId, itemLocationId, selectedComp)
                       : 0;
                     const remaining = stockRow ? Math.max(0, stockRow.quantity - queued) : 0;
 
@@ -411,43 +473,64 @@ export function SaleGiftKitPicker({
                                 remaining >= item.quantity ? 'text-emerald-700' : 'text-red-700'
                               }`}
                             >
-                              {remaining} disp. en {sourceLocationName}
+                              {remaining} disp. en {itemLocationName}
                             </span>
                           )}
                         </div>
 
-                        <label className="block">
-                          <span className={LABEL_CLASS}>Empresa de stock</span>
-                          <select
-                            className={TEXT_INPUT_CLASS}
-                            disabled={loadingResources || !stocks.length}
-                            value={selectedComp}
-                            onChange={(event) =>
-                              setQtyCompanyByCatalog((curr) => ({
-                                ...curr,
-                                [item.catalogId]: event.target.value,
-                              }))
-                            }
-                          >
-                            <option value="">
-                              {loadingResources
-                                ? 'Consultando stock…'
-                                : stocks.length
-                                  ? 'Selecciona empresa'
-                                  : `Sin stock en ${sourceLocationName}`}
-                            </option>
-                            {stocks.map((row) => (
-                              <option key={row.companyId} value={row.companyId}>
-                                {row.companyName ?? 'Empresa'} ({row.quantity} disp.)
+                        {itemError && <p className="text-xs text-red-700">{itemError}</p>}
+
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <label className="block">
+                            <span className={LABEL_CLASS}>Ubicación de retiro *</span>
+                            <select
+                              aria-label={`Ubicación de retiro para ${itemTitle}`}
+                              className={TEXT_INPUT_CLASS}
+                              value={itemLocationId}
+                              onChange={(event) => handleItemLocationChange(item.catalogId, event.target.value)}
+                            >
+                              {!locations.length && <option value="">Sin ubicaciones activas</option>}
+                              {locations.map((loc) => (
+                                <option key={loc.id} value={loc.id}>
+                                  {loc.id === saleLocationId ? `${loc.name} (sede de venta)` : loc.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+
+                          <label className="block">
+                            <span className={LABEL_CLASS}>Empresa de stock</span>
+                            <select
+                              className={TEXT_INPUT_CLASS}
+                              disabled={itemLoading || !stocks.length}
+                              value={selectedComp}
+                              onChange={(event) =>
+                                setQtyCompanyByCatalog((curr) => ({
+                                  ...curr,
+                                  [item.catalogId]: event.target.value,
+                                }))
+                              }
+                            >
+                              <option value="">
+                                {itemLoading
+                                  ? 'Consultando stock…'
+                                  : stocks.length
+                                    ? 'Selecciona empresa'
+                                    : `Sin stock en ${itemLocationName}`}
                               </option>
-                            ))}
-                          </select>
-                        </label>
+                              {stocks.map((row) => (
+                                <option key={row.companyId} value={row.companyId}>
+                                  {row.companyName ?? 'Empresa'} ({row.quantity} disp.)
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        </div>
                       </li>
                     );
                   }
 
-                  const eligibleSerials = getFilteredSerials(item);
+                  const eligibleSerials = getFilteredSerials(key);
                   const slotValues = serialSelections[item.catalogId] ?? [];
 
                   return (
@@ -470,6 +553,25 @@ export function SaleGiftKitPicker({
                         )}
                       </div>
 
+                      {itemError && <p className="text-xs text-red-700">{itemError}</p>}
+
+                      <label className="block max-w-md">
+                        <span className={LABEL_CLASS}>Ubicación de retiro *</span>
+                        <select
+                          aria-label={`Ubicación de retiro para ${itemTitle}`}
+                          className={TEXT_INPUT_CLASS}
+                          value={itemLocationId}
+                          onChange={(event) => handleItemLocationChange(item.catalogId, event.target.value)}
+                        >
+                          {!locations.length && <option value="">Sin ubicaciones activas</option>}
+                          {locations.map((loc) => (
+                            <option key={loc.id} value={loc.id}>
+                              {loc.id === saleLocationId ? `${loc.name} (sede de venta)` : loc.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
                       <div className="grid gap-2 sm:grid-cols-2">
                         {Array.from({ length: item.quantity }, (_, slotIndex) => (
                           <label key={slotIndex} className="block">
@@ -478,7 +580,7 @@ export function SaleGiftKitPicker({
                             </span>
                             <select
                               className={TEXT_INPUT_CLASS}
-                              disabled={loadingResources || !eligibleSerials.length}
+                              disabled={itemLoading || !eligibleSerials.length}
                               value={slotValues[slotIndex] ?? ''}
                               onChange={(event) => {
                                 const nextId = event.target.value;
@@ -490,11 +592,11 @@ export function SaleGiftKitPicker({
                               }}
                             >
                               <option value="">
-                                {loadingResources
+                                {itemLoading
                                   ? 'Cargando series…'
                                   : eligibleSerials.length
                                     ? 'Selecciona una serie'
-                                    : `Sin series en ${sourceLocationName}`}
+                                    : `Sin series en ${itemLocationName}`}
                               </option>
                               {eligibleSerials.map((s) => (
                                 <option key={s.id} value={s.id}>
@@ -515,7 +617,9 @@ export function SaleGiftKitPicker({
                 type="button"
                 className={`${PRIMARY_BUTTON_CLASS} w-full`}
                 disabled={
-                  loadingResources || selectedKit.items.some((item) => !item.catalogActive)
+                  loadingResources ||
+                  !locations.length ||
+                  selectedKit.items.some((item) => !item.catalogActive)
                 }
                 onClick={handleExpandKit}
               >
