@@ -54,7 +54,7 @@ export function SaleReceiptView({ receipt }: { receipt: ReceiptResponse }) {
                   <p className="font-mono text-[10px] text-slate-600">SERIE: {item.serialNumber}</p>
                 )}
                 {item.isGift && (
-                  <p className="text-[10px] font-semibold text-emerald-700">BONIFICACIÓN / REGALO</p>
+                  <p className="text-[10px] font-semibold text-slate-700 print:text-black">BONIFICACIÓN / REGALO</p>
                 )}
               </td>
               <td className="py-1.5 text-right align-top tabular-nums">
@@ -90,7 +90,7 @@ export function SaleReceiptView({ receipt }: { receipt: ReceiptResponse }) {
       </section>
 
       <footer className="space-y-1 border-t border-dashed border-slate-300 pt-3 text-center text-[10px] text-slate-600">
-        <p className="break-all rounded bg-slate-50 p-1.5 font-mono">QR SUNAT: {receipt.qrPayload}</p>
+        <p className="break-all rounded bg-slate-50 p-1.5 font-mono print:bg-transparent print:p-0">QR SUNAT: {receipt.qrPayload}</p>
         <p className="break-all">Consulta CPE: {receipt.consultationUrl}</p>
       </footer>
 

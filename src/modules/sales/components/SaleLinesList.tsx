@@ -93,6 +93,9 @@ export function SaleLinesList({
                       {line.kind === 'quantity' && `Cantidad: ${line.quantity} · ${line.sourceLocationName} · ${line.companyName}`}
                       {line.kind === 'pass' && `Cantidad: ${line.quantity} · Pase terceros (${line.passOriginStore})${line.serialNumber ? ` · Serie: ${line.serialNumber}` : ''}`}
                     </p>
+                    {line.kind !== 'pass' && line.specsSummary && (
+                      <p className="mt-0.5 text-xs text-slate-500">{line.specsSummary}</p>
+                    )}
                   </div>
                   <button
                     type="button"

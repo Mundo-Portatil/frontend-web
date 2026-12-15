@@ -48,6 +48,7 @@ beforeEach(() => {
     serialNumber: 'SN-100',
     catalogId: 'cat-1',
     catalogName: 'Lenovo LOQ',
+    specsSummary: 'RAM 16GB · Alm. 512GB · Proc. Core i5 · Gráf. RTX 4050 · Pant. 15.6"',
     locationId: 'loc-central',
     companyId: 'comp-1',
     companyName: company.name,
@@ -139,6 +140,7 @@ describe('SaleCreatePage', () => {
     await user.type(screen.getByLabelText('Serie o código'), 'SN-100');
     await user.click(screen.getByRole('button', { name: 'Agregar' }));
     await screen.findByText('Lenovo LOQ');
+    expect(screen.getByText('RAM 16GB · Alm. 512GB · Proc. Core i5 · Gráf. RTX 4050 · Pant. 15.6"')).toBeInTheDocument();
     await user.clear(screen.getByLabelText('Precio venta (S/) de Lenovo LOQ'));
     await user.type(screen.getByLabelText('Precio venta (S/) de Lenovo LOQ'), '2500');
 
@@ -156,6 +158,7 @@ describe('SaleCreatePage', () => {
     await user.click(screen.getByRole('button', { name: 'Revisar comprobante' }));
 
     const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('RAM 16GB · Alm. 512GB · Proc. Core i5 · Gráf. RTX 4050 · Pant. 15.6"')).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Emitir comprobante' }));
 
     await waitFor(() => expect(createSale).toHaveBeenCalledTimes(1));
@@ -343,5 +346,108 @@ describe('SaleCreatePage', () => {
         ]),
       }),
     );
+  });
+
+  it('allows choosing an independent withdrawal location for each item in a gift kit', async () => {
+    vi.mocked(listGiftKits).mockResolvedValue([
+      {
+        id: 'kit-multi',
+        name: 'Kit Mixto Sedes',
+        description: 'Mouse desde puesto + mochila desde almacén',
+        active: true,
+        createdAt: '',
+        updatedAt: '',
+        items: [
+          {
+            id: 'ki-1',
+            catalogId: 'cat-mouse',
+            sku: 'LOG-M170',
+            brand: 'Logitech',
+            model: 'M170',
+            categoryName: 'MOUSE',
+            isSerialized: false,
+            catalogActive: true,
+            quantity: 1,
+          },
+          {
+            id: 'ki-2',
+            catalogId: 'cat-mochila',
+            sku: 'MOC-156',
+            brand: 'Targus',
+            model: 'Backpack',
+            categoryName: 'MOCHILA',
+            isSerialized: true,
+            catalogActive: true,
+            quantity: 1,
+          },
+        ],
+      },
+    ]);
+    vi.mocked(listQuantityStock).mockImplementation(async (query) => {
+      if (query?.locationId === puesto.id) {
+        return {
+          items: [
+            {
+              id: 'qs-puesto',
+              catalogId: 'cat-mouse',
+              locationId: puesto.id,
+              locationName: puesto.name,
+              companyId: 'comp-1',
+              companyName: company.name,
+              companyRuc: company.ruc,
+              quantity: 4,
+              purchasePrice: 15,
+              updatedAt: '',
+            },
+          ],
+          total: 1,
+          page: 1,
+          limit: 100,
+        };
+      }
+      return { items: [], total: 0, page: 1, limit: 100 };
+    });
+    vi.mocked(getAvailableSerials).mockImplementation(async (_catalogId, locationId) => {
+      if (locationId === warehouse.id) {
+        return [
+          {
+            id: 'hw-central',
+            serialNumber: 'GIFT-CENTRAL-1',
+            catalogId: 'cat-mochila',
+            locationId: warehouse.id,
+            companyId: 'comp-1',
+            companyName: company.name,
+            purchasePrice: 50,
+            createdAt: '',
+          },
+        ];
+      }
+      return [];
+    });
+
+    const user = userEvent.setup();
+    render(<MemoryRouter><SaleCreatePage /></MemoryRouter>);
+
+    await screen.findByLabelText('Nombre o razón social *');
+    await user.click(screen.getByRole('tab', { name: 'Agregar Kit de Regalo' }));
+    const kitSection = screen.getByRole('region', { name: 'Agregar kit de regalo' });
+
+    await user.selectOptions(within(kitSection).getByLabelText('Kit de regalo *'), 'kit-multi');
+    await waitFor(() =>
+      expect(within(kitSection).getByRole('button', { name: 'Agregar kit como regalo' })).toBeEnabled(),
+    );
+
+    await user.selectOptions(
+      within(kitSection).getByLabelText('Ubicación de retiro para Logitech M170'),
+      puesto.id,
+    );
+    await waitFor(() =>
+      expect(within(kitSection).getByText(`4 disp. en ${puesto.name}`)).toBeInTheDocument(),
+    );
+
+    await user.click(within(kitSection).getByRole('button', { name: 'Agregar kit como regalo' }));
+
+    expect(await screen.findByText(`Cantidad: 1 · ${puesto.name} · ${company.name}`)).toBeInTheDocument();
+    expect(screen.getByText(`Serie: GIFT-CENTRAL-1 · ${warehouse.name} · ${company.name}`)).toBeInTheDocument();
   });
 });

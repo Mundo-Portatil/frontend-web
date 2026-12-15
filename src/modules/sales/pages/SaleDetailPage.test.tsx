@@ -72,6 +72,7 @@ describe('SaleDetailPage', () => {
       observation: null,
       items: [
         { description: 'HP 15s', serialNumber: 'SN-HP-1', quantity: 1, unitMeasure: 'UND', unitPrice: 1000, subtotal: 1000, isGift: false },
+        { description: 'Funda Laptop', serialNumber: null, quantity: 1, unitMeasure: 'UND', unitPrice: 0, subtotal: 0, isGift: true },
       ],
       taxableAmount: 847.46,
       igvAmount: 152.54,
@@ -160,6 +161,7 @@ describe('SaleDetailPage', () => {
       observation: 'Incluye funda de regalo',
       items: [
         { description: 'HP 15s', serialNumber: 'SN-HP-1', quantity: 1, unitMeasure: 'UND', unitPrice: 1000, subtotal: 1000, isGift: false },
+        { description: 'Funda Laptop', serialNumber: null, quantity: 1, unitMeasure: 'UND', unitPrice: 0, subtotal: 0, isGift: true },
       ],
       taxableAmount: 847.46,
       igvAmount: 152.54,
@@ -182,5 +184,8 @@ describe('SaleDetailPage', () => {
     const bannerText = await screen.findByText(/emitido correctamente/i);
     expect(bannerText).toHaveTextContent('Comprobante B001-00000002 emitido correctamente.');
     expect(screen.getByText(/OBSERVACIÓN:/).parentElement).toHaveTextContent('OBSERVACIÓN: Incluye funda de regalo');
+    const giftBadge = screen.getByText('BONIFICACIÓN / REGALO');
+    expect(giftBadge).not.toHaveClass('text-emerald-700');
+    expect(giftBadge).toHaveClass('text-slate-700');
   });
 });

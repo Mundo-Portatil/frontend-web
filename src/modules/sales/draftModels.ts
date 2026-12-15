@@ -11,6 +11,7 @@ export interface SerialSaleLine {
   hardwareItemId: string;
   serialNumber: string;
   label: string;
+  specsSummary?: string | null;
   sourceLocationId: string;
   sourceLocationName: string;
   companyId: string;
@@ -24,6 +25,7 @@ export interface QuantitySaleLine {
   kind: 'quantity';
   catalogId: string;
   label: string;
+  specsSummary?: string | null;
   sourceLocationId: string;
   sourceLocationName: string;
   companyId: string;

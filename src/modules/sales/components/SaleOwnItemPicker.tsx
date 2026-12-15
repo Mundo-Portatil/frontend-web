@@ -4,6 +4,7 @@ import { LABEL_CLASS, PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS, TEXT_INPUT_C
 import type { Location } from '../../foundation/locations/models';
 import {
   CatalogProductPicker,
+  formatCatalogExtendedSpecs,
   getAvailableSerials,
   type AvailableSerialItem,
   type CatalogItem,
@@ -71,7 +72,7 @@ export function SaleOwnItemPicker({
   const locationNameOf = (id: string, fallback?: string) =>
     fallback || locations.find((loc) => loc.id === id)?.name || 'Sede';
 
-  async function addSerialByCode(value: string, fallbackName?: string) {
+  async function addSerialByCode(value: string, fallbackName?: string, fallbackSpecs?: string | null) {
     setLocalError('');
     const unit = await lookup.find(value, existingSerialIds, fallbackName);
     if (!unit) return;
@@ -81,6 +82,7 @@ export function SaleOwnItemPicker({
       hardwareItemId: unit.id,
       serialNumber: unit.serialNumber,
       label: unit.catalogName || unit.catalogSku || 'Equipo serializado',
+      specsSummary: unit.specsSummary ?? fallbackSpecs ?? null,
       sourceLocationId: unit.locationId,
       sourceLocationName: locationNameOf(unit.locationId, unit.locationName),
       companyId: unit.companyId ?? '',
@@ -121,7 +123,8 @@ export function SaleOwnItemPicker({
     const found = availableSerials.find((s) => s.id === selectedSerialId);
     if (!found) return;
     const label = serialCatalog ? `${serialCatalog.brand} ${serialCatalog.model}`.trim() || serialCatalog.name : undefined;
-    await addSerialByCode(found.serialNumber, label);
+    const specs = serialCatalog ? formatCatalogExtendedSpecs(serialCatalog) : null;
+    await addSerialByCode(found.serialNumber, label, specs);
     setSelectedSerialId('');
   }
 
@@ -149,6 +152,7 @@ export function SaleOwnItemPicker({
       kind: 'quantity',
       catalogId: qtyCatalog.id,
       label: qtyCatalog.name || `${qtyCatalog.brand} ${qtyCatalog.model}`.trim(),
+      specsSummary: formatCatalogExtendedSpecs(qtyCatalog),
       sourceLocationId: qtyLocationId,
       sourceLocationName: qtyLocationName,
       companyId: qtyCompanyId,
