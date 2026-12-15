@@ -18,7 +18,9 @@ const TECHNICAL_FIELDS = [
 function initialFields(item?: CatalogItem): Record<string, string> {
   if (!item) return {};
   const fields: Record<string, string> = {
-    categoryId: item.categoryId, minStockThreshold: String(item.minStockThreshold),
+    categoryId: item.categoryId,
+    minStockThreshold: String(item.minStockThreshold),
+    description: item.description ?? '',
   };
   for (const [key] of [...GENERAL_FIELDS, ...TECHNICAL_FIELDS]) fields[key] = item[key] ?? '';
   return fields;
@@ -92,6 +94,7 @@ export function CatalogForm({ categories, initialItem, hasPhysicalStock = false,
     };
     if (showTechnicalFields) {
       for (const [key] of TECHNICAL_FIELDS) if (fields[key]?.trim()) payload[key] = fields[key].trim();
+      if (fields.description?.trim()) payload.description = fields.description.trim();
     }
 
     if (onPrepare && !initialItem) {
@@ -110,6 +113,8 @@ export function CatalogForm({ categories, initialItem, hasPhysicalStock = false,
           const value = fields[key] ?? '';
           if (value !== (initialItem[key] ?? '')) update[key] = value.trim();
         }
+        const descriptionValue = fields.description ?? '';
+        if (descriptionValue !== (initialItem.description ?? '')) update.description = descriptionValue.trim();
       }
       if (fields.categoryId !== initialItem.categoryId) update.categoryId = fields.categoryId;
       if (serialized !== initialItem.isSerialized) update.isSerialized = serialized;
@@ -202,6 +207,18 @@ export function CatalogForm({ categories, initialItem, hasPhysicalStock = false,
                 {TECHNICAL_FIELDS.map(([key, label]) => (
                   <div key={key} className="min-w-0"><label htmlFor={`catalog-${key}`} className={LABEL_CLASS}>{label}</label><input id={`catalog-${key}`} name={key} value={fields[key] ?? ''} onChange={(event) => field(key, event.target.value)} className={TEXT_INPUT_CLASS} /></div>
                 ))}
+                <div className="min-w-0 sm:col-span-2 lg:col-span-3">
+                  <label htmlFor="catalog-description" className={LABEL_CLASS}>Descripción</label>
+                  <textarea
+                    id="catalog-description"
+                    name="description"
+                    rows={2}
+                    value={fields.description ?? ''}
+                    onChange={(event) => field('description', event.target.value)}
+                    placeholder="Detalles adicionales u observaciones del modelo (opcional)…"
+                    className={`${TEXT_INPUT_CLASS} resize-y`}
+                  />
+                </div>
               </div>
             </details>
           )}

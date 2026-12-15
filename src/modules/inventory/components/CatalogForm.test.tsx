@@ -49,12 +49,12 @@ it('creates a laptop with technical values even when its optional section is clo
   await fillGeneral(user, category.id);
   const disclosure = screen.getByText('Características técnicas (opcional)');
   await user.click(disclosure);
-  for (const [label, value] of [['Procesador', 'Core i5'], ['Memoria RAM', '16 GB'], ['Almacenamiento', '512 GB'], ['Tarjeta gráfica', 'Integrada'], ['Tamaño de pantalla', '15 pulgadas']]) {
+  for (const [label, value] of [['Procesador', 'Core i5'], ['Memoria RAM', '16 GB'], ['Almacenamiento', '512 GB'], ['Tarjeta gráfica', 'Integrada'], ['Tamaño de pantalla', '15 pulgadas'], ['Descripción', 'Teclado retroiluminado en español']]) {
     await user.type(screen.getByLabelText(label), value);
   }
   await user.click(disclosure);
   await user.click(screen.getByRole('button', { name: 'Crear producto' }));
-  expect(createCatalogItem).toHaveBeenCalledWith(expect.objectContaining({ processor: laptop.processor, ramCapacity: laptop.ramCapacity, storageCapacity: laptop.storageCapacity, gpu: laptop.gpu, screenSize: laptop.screenSize }));
+  expect(createCatalogItem).toHaveBeenCalledWith(expect.objectContaining({ processor: laptop.processor, ramCapacity: laptop.ramCapacity, storageCapacity: laptop.storageCapacity, gpu: laptop.gpu, screenSize: laptop.screenSize, description: 'Teclado retroiluminado en español' }));
 });
 
 it('preserves hidden technical values and the tracking type when editing general data and category', async () => {
@@ -229,4 +229,16 @@ it('resets second-hand condition when changing tracking and submits consistent q
   await user.click(screen.getByRole('button', { name: 'Continuar con el ingreso' }));
   expect(onPrepare).toHaveBeenLastCalledWith(expect.objectContaining({ isSerialized: true, isSecondHand: false, minStockThreshold: 4 }));
   expect(onTrackingChange.mock.calls).toEqual([[false], [true]]);
+});
+
+it('allows editing and clearing the optional description field', async () => {
+  const user = userEvent.setup();
+  render(<CatalogForm categories={[category]} initialItem={{ ...laptop, description: 'Incluye funda' }} onSaved={vi.fn()} />);
+  await user.click(screen.getByText('Características técnicas (opcional)'));
+  const descriptionInput = screen.getByLabelText('Descripción');
+  expect(descriptionInput).toHaveValue('Incluye funda');
+  await user.clear(descriptionInput);
+  await user.type(descriptionInput, 'Actualizada con garantía');
+  await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+  expect(updateCatalogItem).toHaveBeenCalledWith(laptop.id, { description: 'Actualizada con garantía' });
 });

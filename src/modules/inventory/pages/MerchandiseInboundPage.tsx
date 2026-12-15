@@ -272,6 +272,9 @@ function MerchandiseInboundForm() {
                 <div><dt className="text-slate-500">Cantidad que ingresa</dt><dd className="font-medium">{intake.review.quantity}</dd></div>
                 <div><dt className="text-slate-500">Precio de compra</dt><dd className="font-medium">S/ {intake.review.purchasePrice.toFixed(2)}</dd></div>
                 <div><dt className="text-slate-500">Control</dt><dd className="font-medium">{intakeModelData(intake.review.model).isSerialized === false ? 'Por cantidad' : 'Una serie por unidad'}</dd></div>
+                {intakeModelData(intake.review.model).description?.trim() && (
+                  <div className="sm:col-span-2"><dt className="text-slate-500">Descripción</dt><dd className="break-words font-medium">{intakeModelData(intake.review.model).description?.trim()}</dd></div>
+                )}
               </dl>
               {intake.review.serialEntries.length > 0 && <ul className="divide-y divide-slate-100 text-sm">{intake.review.serialEntries.map((entry) => <li key={entry.serialNumber} className="break-words py-2"><span className="font-medium">{entry.serialNumber}</span><span className="text-slate-600"> · {intake.companies.find((company) => company.id === entry.companyId)?.name ?? 'Empresa no disponible'}{entry.color ? ` · ${entry.color}` : ''}</span></li>)}</ul>}
               {intake.review.allocations.length > 0 && <ul className="divide-y divide-slate-100 text-sm">{intake.review.allocations.map((row) => <li key={row.companyId} className="break-words py-2"><span className="font-medium">{intake.companies.find((company) => company.id === row.companyId)?.name ?? 'Empresa no disponible'}</span><span className="text-slate-600"> · {row.quantity} unidades</span></li>)}</ul>}

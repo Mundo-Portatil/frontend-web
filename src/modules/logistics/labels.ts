@@ -3,7 +3,7 @@
  */
 export const LOGISTICS_LABELS = {
   moduleTitle: 'Traslados',
-  moduleDescription: 'Historial de envíos a puestos y devoluciones al almacén.',
+  moduleDescription: 'Historial de envíos, devoluciones y traslados entre puestos.',
   newTransfer: 'Nuevo traslado',
   history: 'Historial de traslados',
   supply: 'Enviar a un puesto',

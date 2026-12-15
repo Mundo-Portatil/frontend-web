@@ -152,16 +152,31 @@ function LabelSelection({ model, locationId, locationName }: { model: CatalogIte
       if (!model.isSerialized && (data.length !== count || !data.every((label) => label.barcodeValue === model.sku))) throw new LabelSelectionError('Las etiquetas recibidas no coinciden con el producto y las copias solicitadas.');
       // Preserve validated data when a popup fails to avoid repeating the request.
       const title = model.brand.trim() || 'Producto';
-      const printable = data.map((label) => ({
-        ...label,
-        companyName: label.companyName ?? null,
-        ingressDate: label.entryDate ?? (model.isSerialized && 'hardwareItemId' in label && label.hardwareItemId
-          ? selected[label.hardwareItemId]?.createdAt
-          : undefined),
-        title,
-        reference: model.model.trim(),
-        ...(model.isSerialized ? { serialNumber: label.barcodeValue } : {}),
-      }));
+      const modelSpecs = [
+        model.processor,
+        model.ramCapacity,
+        model.storageCapacity,
+        model.gpu,
+        model.screenSize,
+      ]
+        .map((value) => value?.trim())
+        .filter(Boolean)
+        .join(' | ');
+      const printable = data.map((label) => {
+        const apiSpecs = label.specsSummary?.trim();
+        const resolvedSpecs = modelSpecs || (apiSpecs && apiSpecs.toUpperCase() !== 'N/A' ? apiSpecs : '');
+        return {
+          ...label,
+          companyName: label.companyName ?? null,
+          ingressDate: label.entryDate ?? (model.isSerialized && 'hardwareItemId' in label && label.hardwareItemId
+            ? selected[label.hardwareItemId]?.createdAt
+            : undefined),
+          title,
+          reference: model.model.trim(),
+          specsSummary: resolvedSpecs || undefined,
+          ...(model.isSerialized ? { serialNumber: label.barcodeValue } : {}),
+        };
+      });
       setLabels(printable);
       if (printable.some(label => !label.ingressDate)) {
         throw new LabelSelectionError(model.isSerialized

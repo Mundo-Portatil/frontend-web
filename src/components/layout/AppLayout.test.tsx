@@ -78,6 +78,8 @@ describe('AppLayout', () => {
     expect(await screen.findByText('Contenido protegido')).toBeInTheDocument();
     expect(screen.getAllByText('Administrador Principal de Operaciones').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Administrador').length).toBeGreaterThan(0);
+    expect(screen.getByRole('banner')).toHaveClass('print:hidden');
+    expect(screen.getByLabelText('Menú lateral')).toHaveClass('print:hidden');
   });
 
   it('opens the account options from the header and links to Mi perfil', async () => {

@@ -349,3 +349,34 @@ it.each([false, true])('keeps manual printing available when automatic printing 
   expect(opened.document.body.textContent).toBe('');
   expect(opened.document.write).toHaveBeenCalledWith(expect.stringContaining('@media print{#print-labels{display:none}'));
 });
+
+it('renders model and technical specs (excluding N/A) cleanly within 29 mm on both DK-1209 and DK-11201', () => {
+  const richLabel = {
+    barcodeValue: 'SN-LOQ-001',
+    serialNumber: 'SN-LOQ-001',
+    title: 'LENOVO',
+    reference: 'LOQ 15IAX9',
+    specsSummary: 'i5 12450HX | 8GB DDR5 | 512GB NVMe | RTX 3050 6GB | 15.6" FHD',
+    ingressDate: '2026-12-14',
+    companyName: 'Mundo Portátil S.A.C.',
+  };
+
+  for (const currentSize of [size, wideSize]) {
+    const svg = createLabelsPreviewPages([richLabel], currentSize)[0];
+    expect(svg).toContain('LENOVO');
+    expect(svg).toContain('LOQ 15IAX9');
+    expect(svg).toContain('i5 12450HX');
+    expect(svg).toContain('RTX 3050 6GB');
+    expect(svg).toContain('15.6&quot; FHD');
+    const barcode = svg.match(/<rect x="[\d.]+" y="([\d.]+)" width="[\d.]+" height="([\d.]+)" fill="#000"\/>/);
+    const footerY = Number(svg.match(/<text[^>]*y="([\d.]+)"[^>]*>SN-LOQ-001<\/text>/)?.[1]);
+    expect(barcode).not.toBeNull();
+    expect(Number(barcode?.[2])).toBeGreaterThanOrEqual(5.4);
+    expect(footerY).toBeLessThan(29 - 2.5);
+    const pdf = buildLabelsPdf([richLabel], currentSize);
+    expect(pdf.getNumberOfPages()).toBe(1);
+  }
+
+  const withoutSpecs = createLabelsPreviewPages([{ ...richLabel, specsSummary: 'N/A' }], size)[0];
+  expect(withoutSpecs).not.toContain('N/A');
+});

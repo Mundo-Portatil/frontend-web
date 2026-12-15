@@ -76,13 +76,18 @@ export function SaleSummaryDialog({
 
         <ul className="my-4 divide-y divide-slate-100 rounded-lg border border-slate-200 text-sm">
           {draft.lines.map((line) => (
-            <li key={line.lineId} className="flex items-center justify-between gap-2 px-3 py-2">
-              <span className="text-slate-800">
-                {line.kind === 'pass' ? `${line.passBrand} ${line.passModel}` : line.label}
-                {line.kind === 'serial' ? ` (${line.serialNumber})` : ` x${line.quantity}`}
-                {line.isGift ? ' [REGALO]' : ''}
-              </span>
-              <span className="font-semibold tabular-nums text-slate-900">S/ {getLineSubtotal(line).toFixed(2)}</span>
+            <li key={line.lineId} className="flex items-start justify-between gap-2 px-3 py-2">
+              <div className="min-w-0">
+                <p className="text-slate-800">
+                  {line.kind === 'pass' ? `${line.passBrand} ${line.passModel}` : line.label}
+                  {line.kind === 'serial' ? ` (${line.serialNumber})` : ` x${line.quantity}`}
+                  {line.isGift ? ' [REGALO]' : ''}
+                </p>
+                {line.kind !== 'pass' && line.specsSummary && (
+                  <p className="mt-0.5 text-xs text-slate-500">{line.specsSummary}</p>
+                )}
+              </div>
+              <span className="shrink-0 font-semibold tabular-nums text-slate-900">S/ {getLineSubtotal(line).toFixed(2)}</span>
             </li>
           ))}
         </ul>

@@ -12,6 +12,7 @@ export interface CatalogItem {
   storageCapacity: string | null;
   gpu: string | null;
   screenSize: string | null;
+  description?: string | null;
   isSerialized: boolean;
   minStockThreshold: number;
   isSecondHand: boolean;
@@ -23,7 +24,7 @@ export interface CatalogItem {
 }
 export interface CreateCatalogInput {
   brand: string; model: string; categoryId: string;
-  processor?: string; ramCapacity?: string; storageCapacity?: string; gpu?: string; screenSize?: string;
+  processor?: string; ramCapacity?: string; storageCapacity?: string; gpu?: string; screenSize?: string; description?: string;
   isSerialized?: boolean; minStockThreshold?: number; isSecondHand?: boolean; active?: boolean;
 }
 /** Backend enforces global SKU uniqueness (409) and blocks tracking changes when physical stock exists (400). */
