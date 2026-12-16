@@ -34,32 +34,29 @@ export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
   MIXTO: 'Pago mixto',
 };
 
+export function resolveDraftCompanyId(draft: Pick<SaleDraft, 'companyId' | 'lines'>): string {
+  if (draft.companyId.trim()) return draft.companyId.trim();
+  const ownCompanies = getOwnCompanyIds(draft.lines);
+  return ownCompanies.length === 1 ? ownCompanies[0] : '';
+}
+
 export function validateSaleDraft(draft: SaleDraft): string | null {
   if (!draft.locationId) return 'Selecciona la sede donde se realiza la venta.';
   if (!draft.sellerUserId) return 'Selecciona el vendedor responsable de la venta.';
-  if (!draft.customerName.trim()) return 'Ingresa el nombre o razón social del cliente.';
 
   const docNumber = draft.customerDocNumber.trim();
-  if (draft.receiptType === 'FACTURA') {
-    if (draft.customerDocType !== 'RUC' || !/^\d{11}$/.test(docNumber)) {
-      return 'Una factura requiere tipo de documento RUC de 11 dígitos numéricos.';
-    }
-  } else if (draft.customerDocType === 'DNI' && !/^\d{8}$/.test(docNumber)) {
+  if (draft.customerDocType === 'DNI' && docNumber && !/^\d{8}$/.test(docNumber)) {
     return 'El DNI debe tener exactamente 8 dígitos numéricos.';
-  } else if (draft.customerDocType === 'RUC' && !/^\d{11}$/.test(docNumber)) {
+  }
+  if (draft.customerDocType === 'RUC' && docNumber && !/^\d{11}$/.test(docNumber)) {
     return 'El RUC debe tener exactamente 11 dígitos numéricos.';
   }
 
   if (!draft.lines.length) return 'Agrega al menos un producto o pase de terceros a la venta.';
 
-  const ownCompanies = getOwnCompanyIds(draft.lines);
-  if (ownCompanies.length > 1) {
-    return 'No se pueden mezclar productos propios de distintas empresas en un mismo comprobante. Genera comprobantes separados por empresa.';
-  }
-
-  const hasOwnLines = draft.lines.some((line) => line.kind !== 'pass');
-  if (!hasOwnLines && !draft.companyId) {
-    return 'Selecciona la empresa emisora para una venta compuesta solo por pases de terceros.';
+  const resolvedCompanyId = resolveDraftCompanyId(draft);
+  if (!resolvedCompanyId) {
+    return 'Selecciona la empresa de facturación para emitir el comprobante.';
   }
 
   for (const line of draft.lines) {
@@ -82,11 +79,18 @@ export function validateSaleDraft(draft: SaleDraft): string | null {
         return 'El costo acordado del pase debe ser mayor o igual a cero.';
       }
     }
-    if (line.isGift && line.unitPrice !== 0) {
-      return 'Los ítems marcados como regalo deben tener precio 0.';
-    }
-    if (!Number.isFinite(line.unitPrice) || line.unitPrice < 0) {
-      return 'El precio unitario debe ser mayor o igual a cero.';
+    if (line.isGift) {
+      if (line.unitPrice !== 0) {
+        return 'Los ítems marcados como regalo deben tener precio 0.';
+      }
+    } else if (!Number.isFinite(line.unitPrice) || line.unitPrice <= 0) {
+      const title =
+        line.kind === 'pass'
+          ? `${line.passBrand} ${line.passModel}`.trim() || 'producto por pase'
+          : line.label;
+      return line.kind === 'pass'
+        ? `Ingresa un precio de venta mayor a S/ 0.00 para "${title}".`
+        : `Ingresa un precio de venta mayor a S/ 0.00 para "${title}" o márcalo como regalo.`;
     }
   }
 
@@ -126,7 +130,7 @@ export function toCreateSaleInput(draft: SaleDraft): CreateSaleInput {
   const error = validateSaleDraft(draft);
   if (error) throw new Error(error);
 
-  const hasOwnLines = draft.lines.some((line) => line.kind !== 'pass');
+  const resolvedCompanyId = resolveDraftCompanyId(draft);
   const items: CreateSaleItemInput[] = draft.lines.map((line) => {
     if (line.kind === 'serial') {
       return {
@@ -163,17 +167,20 @@ export function toCreateSaleInput(draft: SaleDraft): CreateSaleInput {
   });
 
   const docNumber = draft.customerDocNumber.trim();
+  const effectiveDocType: CustomerDocType =
+    draft.customerDocType !== 'SIN_DOC' && docNumber ? draft.customerDocType : 'SIN_DOC';
+  const customerName = draft.customerName.trim();
   const address = draft.customerAddress.trim();
   const observation = draft.observation.trim();
 
   return {
     receiptType: draft.receiptType,
-    ...(!hasOwnLines && draft.companyId ? { companyId: draft.companyId } : {}),
+    companyId: resolvedCompanyId,
     locationId: draft.locationId,
     sellerUserId: draft.sellerUserId,
-    customerDocType: draft.customerDocType,
-    ...(draft.customerDocType !== 'SIN_DOC' && docNumber ? { customerDocNumber: docNumber } : {}),
-    customerName: draft.customerName.trim(),
+    customerDocType: effectiveDocType,
+    ...(effectiveDocType !== 'SIN_DOC' && docNumber ? { customerDocNumber: docNumber } : {}),
+    ...(customerName ? { customerName } : {}),
     ...(address ? { customerAddress: address } : {}),
     paymentMethod: draft.paymentMethod,
     ...(draft.paymentMethod === 'MIXTO' ? { paymentBreakdown: draft.paymentBreakdown } : {}),

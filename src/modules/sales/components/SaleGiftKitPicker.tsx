@@ -82,7 +82,6 @@ export function SaleGiftKitPicker({
   const loadingKits = !kitsState.loaded;
   const loadError = kitsState.error;
   const selectedKit = kits.find((kit) => kit.id === selectedKitId) ?? null;
-  const ownCompanyId = getOwnCompanyIds(lines)[0] ?? '';
   const existingSerialIds = new Set(
     lines
       .filter((line): line is SerialSaleLine => line.kind === 'serial')
@@ -167,21 +166,23 @@ export function SaleGiftKitPicker({
         addedEntries[key] = resources;
 
         if (!item.isSerialized) {
-          const matching = currentCartCompany
-            ? resources.stocks.find((row) => row.companyId === currentCartCompany)
-            : resources.stocks.length === 1
-              ? resources.stocks[0]
-              : undefined;
+          const matching =
+            (currentCartCompany
+              ? resources.stocks.find((row) => row.companyId === currentCartCompany)
+              : undefined) ??
+            (resources.stocks.length === 1 ? resources.stocks[0] : undefined);
           nextCompanies[item.catalogId] = matching?.companyId ?? '';
         } else {
-          const eligible = resources.serials.filter(
-            (s) =>
-              !usedSerialIds.has(s.id) &&
-              (!currentCartCompany || s.companyId === currentCartCompany),
-          );
+          const available = resources.serials.filter((s) => !usedSerialIds.has(s.id));
+          const ordered = currentCartCompany
+            ? [
+                ...available.filter((s) => s.companyId === currentCartCompany),
+                ...available.filter((s) => s.companyId !== currentCartCompany),
+              ]
+            : available;
           nextSerials[item.catalogId] = Array.from(
             { length: item.quantity },
-            (_, idx) => eligible[idx]?.id ?? '',
+            (_, idx) => ordered[idx]?.id ?? '',
           );
         }
       });
@@ -206,9 +207,7 @@ export function SaleGiftKitPicker({
 
   function getFilteredSerials(key: string): AvailableSerialItem[] {
     const raw = resourcesState.entries[key]?.serials ?? [];
-    return raw.filter(
-      (s) => !existingSerialIds.has(s.id) && (!ownCompanyId || s.companyId === ownCompanyId),
-    );
+    return raw.filter((s) => !existingSerialIds.has(s.id));
   }
 
   function handleItemLocationChange(catalogId: string, nextLocationId: string) {
@@ -251,7 +250,6 @@ export function SaleGiftKitPicker({
     }
 
     const expandedLines: SaleDraftLine[] = [];
-    const batchCompanyIds = new Set<string>(ownCompanyId ? [ownCompanyId] : []);
     const chosenSerialIds = new Set<string>();
 
     for (const item of selectedKit.items) {
@@ -295,7 +293,6 @@ export function SaleGiftKitPicker({
           return;
         }
 
-        batchCompanyIds.add(companyId);
         const qtyLine: QuantitySaleLine = {
           lineId: `qty:${item.catalogId}:${itemLocationId}:${companyId}:gift:${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           kind: 'quantity',
@@ -329,7 +326,6 @@ export function SaleGiftKitPicker({
             return;
           }
           chosenSerialIds.add(unit.id);
-          if (unit.companyId) batchCompanyIds.add(unit.companyId);
 
           const serialLine: SerialSaleLine = {
             lineId: `serial:${unit.id}`,
@@ -348,13 +344,6 @@ export function SaleGiftKitPicker({
           expandedLines.push(serialLine);
         }
       }
-    }
-
-    if (batchCompanyIds.size > 1) {
-      setLocalError(
-        'Los ítems del kit pertenecen a empresas distintas a las ya agregadas en el comprobante. Selecciona productos de la misma empresa.',
-      );
-      return;
     }
 
     onAddLines(expandedLines);
