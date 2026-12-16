@@ -9,11 +9,13 @@ const LINE_DISPLAY_PRIORITY: Record<SaleDraftLine['kind'], number> = {
 };
 
 function SalePriceInput({
+  lineId,
   unitPrice,
   isGift,
   title,
   onChangePrice,
 }: {
+  lineId: string;
   unitPrice: number;
   isGift: boolean;
   title: string;
@@ -28,6 +30,7 @@ function SalePriceInput({
       step="0.01"
       disabled={isGift}
       placeholder="0.00"
+      data-line-price-id={lineId}
       aria-label={`Precio venta (S/) de ${title}`}
       className={TEXT_INPUT_CLASS}
       value={isGift ? '0' : raw}
@@ -117,6 +120,8 @@ export function SaleLinesList({
                   >
                     <span className="text-xs text-slate-600">Precio venta (S/)</span>
                     <SalePriceInput
+                      key={line.isGift ? 'gift' : 'paid'}
+                      lineId={line.lineId}
                       unitPrice={line.unitPrice}
                       isGift={line.isGift}
                       title={title}

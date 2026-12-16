@@ -33,9 +33,9 @@ export interface CreateSaleInput {
   companyId?: string;
   locationId: string;
   sellerUserId: string;
-  customerDocType: CustomerDocType;
+  customerDocType?: CustomerDocType;
   customerDocNumber?: string;
-  customerName: string;
+  customerName?: string;
   customerAddress?: string;
   paymentMethod: PaymentMethod;
   paymentBreakdown?: PaymentBreakdownItem[];
