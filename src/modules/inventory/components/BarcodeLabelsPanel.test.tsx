@@ -47,6 +47,7 @@ describe('label data panel', () => {
       barcodeValue: 'SN2',
       title: 'Laptop',
       specsSummary: '16GB',
+      description: 'Incluye cargador original',
       locationName: 'Central',
       purchasePrice: 1200,
       color: 'Plata',
@@ -59,6 +60,7 @@ describe('label data panel', () => {
     await user.type(screen.getByLabelText('Referencias para etiquetas'), '123e4567-e89b-42d3-a456-426614174000');
     await user.click(screen.getByRole('button', { name: 'Ver etiquetas' }));
     expect(await screen.findByText('Color: Plata · Mundo Portátil S.A.C. (20601234567)')).toBeInTheDocument();
+    expect(screen.getByText('Incluye cargador original')).toBeInTheDocument();
     expect(screen.getByText(/Ingreso:/)).toBeInTheDocument();
   });
 });

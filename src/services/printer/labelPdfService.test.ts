@@ -380,3 +380,98 @@ it('renders model and technical specs (excluding N/A) cleanly within 29 mm on bo
   const withoutSpecs = createLabelsPreviewPages([{ ...richLabel, specsSummary: 'N/A' }], size)[0];
   expect(withoutSpecs).not.toContain('N/A');
 });
+
+it('includes product description cleanly without clipping or overlapping on 62 × 29 mm and 90 × 29 mm labels', () => {
+  const verifySvgGeometry = (svg: string, expectedHeightMm: number) => {
+    const dividerY = Number(svg.match(/M 3 ([\d.]+) H/)?.[1]);
+    const barcode = svg.match(/<rect x="[\d.]+" y="([\d.]+)" width="[\d.]+" height="([\d.]+)" fill="#000"\/>/);
+    expect(barcode).not.toBeNull();
+    const barcodeY = Number(barcode?.[1]);
+    const barcodeHeight = Number(barcode?.[2]);
+    expect(barcodeHeight).toBeGreaterThanOrEqual(5.4);
+
+    // Extract all centered body & footer <text> elements
+    const centeredTexts = [...svg.matchAll(/<text x="[\d.]+" y="([\d.]+)" text-anchor="middle"[^>]*font-size="([\d.]+)"[^>]*>([^<]+)<\/text>/g)]
+      .map((match) => ({ y: Number(match[1]), fontSizeMm: Number(match[2]), text: match[3] }));
+    expect(centeredTexts.length).toBeGreaterThanOrEqual(3);
+
+    const bodyTexts = centeredTexts.filter((t) => t.y < barcodeY);
+    const footerTexts = centeredTexts.filter((t) => t.y > barcodeY);
+    expect(bodyTexts.length).toBeGreaterThanOrEqual(2);
+    expect(footerTexts.length).toBeGreaterThanOrEqual(1);
+
+    // Top of first body line must stay below header divider
+    expect(bodyTexts[0].y - bodyTexts[0].fontSizeMm * 0.75).toBeGreaterThan(dividerY);
+    // Every consecutive body line must move down without overlapping previous line
+    for (let i = 1; i < bodyTexts.length; i += 1) {
+      expect(bodyTexts[i].y).toBeGreaterThan(bodyTexts[i - 1].y + bodyTexts[i].fontSizeMm * 0.85);
+    }
+    // Bottom descender of last body line must stay above barcode top
+    const lastBody = bodyTexts[bodyTexts.length - 1];
+    expect(lastBody.y + lastBody.fontSizeMm * 0.24).toBeLessThan(barcodeY);
+
+    // Footer must have clear gap below barcode and safe margin above bottom edge (no cutoff)
+    expect(footerTexts[0].y - (barcodeY + barcodeHeight)).toBeGreaterThan(1.7);
+    const lastFooter = footerTexts[footerTexts.length - 1];
+    expect(lastFooter.y).toBeLessThan(expectedHeightMm - 2.5);
+  };
+
+  // 1) Laptop with full technical specs + description
+  const laptopWithDesc = {
+    barcodeValue: 'SN-LOQ-DESC-01',
+    serialNumber: 'SN-LOQ-DESC-01',
+    title: 'LENOVO',
+    reference: 'LOQ 15IAX9',
+    specsSummary: 'i5 12450HX | 8GB DDR5 | 512GB NVMe | RTX 3050 6GB | 15.6" FHD',
+    description: 'Teclado español retroiluminado\nIncluye cargador original',
+    ingressDate: '2026-12-15',
+    companyName: 'Mundo Portátil S.A.C.',
+  };
+
+  for (const currentSize of [size, wideSize]) {
+    const svg = createLabelsPreviewPages([laptopWithDesc], currentSize)[0];
+    expect(svg).toContain('Teclado español retroiluminado');
+    expect(svg).toContain('Incluye cargador original');
+    verifySvgGeometry(svg, currentSize.heightMm);
+
+    const pdf = buildLabelsPdf([laptopWithDesc], currentSize);
+    expect(pdf.getNumberOfPages()).toBe(1);
+    const pdfText = (pdf.internal as unknown as { pages: string[][] }).pages.flat().join('\n');
+    expect(pdfText).toContain('Teclado');
+  }
+
+  // 2) Accessory without specsSummary + description with XML special chars
+  const accessoryWithDesc = {
+    barcodeValue: 'ACC-MOUSE-01',
+    title: 'LOGITECH',
+    reference: 'M170 Wireless',
+    specsSummary: 'N/A',
+    description: 'Receptor USB 2.4GHz <Nano> & pila AA incluida',
+    ingressDate: '2026-12-15',
+  };
+  const accessorySvg = createLabelsPreviewPages([accessoryWithDesc], size)[0];
+  expect(accessorySvg).not.toContain('N/A');
+  expect(accessorySvg).toContain('&lt;Nano&gt; &amp; pila AA incluida');
+  verifySvgGeometry(accessorySvg, size.heightMm);
+
+  // 3) Extreme dense label: 2-line brand + 2-line model + 5 specs + very long paragraph description + 22-char OEM serial
+  const denseLabel = {
+    barcodeValue: 'NXJPEAL001543080F33400',
+    serialNumber: 'NXJPEAL001543080F33400',
+    title: 'Lenovo ThinkPad X1 Carbon Gen 12 Business Edition',
+    reference: '21KC0044US-CTO-6G-ENTERPRISE-SERIES-2026',
+    specsSummary: 'Core Ultra 7 165U | 32GB LPDDR5X | 1TB NVMe Gen4 | Intel Graphics | 14" WUXGA',
+    description:
+      'Equipo corporativo sellado en caja con teclado retroiluminado en español, lector de huella, cargador USB-C de 65W y garantía oficial en tienda por 12 meses.',
+    ingressDate: '2026-12-15T15:00:00.000Z',
+    companyName: 'Importadora Tacna Tech S.A.C.',
+  };
+
+  for (const currentSize of [size, wideSize]) {
+    const denseSvg = createLabelsPreviewPages([denseLabel], currentSize)[0];
+    expect(denseSvg).toContain('Equipo corporativo');
+    verifySvgGeometry(denseSvg, currentSize.heightMm);
+    const densePdf = buildLabelsPdf([denseLabel], currentSize);
+    expect(densePdf.getNumberOfPages()).toBe(1);
+  }
+});

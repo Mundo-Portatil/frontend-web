@@ -19,7 +19,7 @@ interface StockCompanyOption {
 
 const STATUS: Record<ItemStatus, string> = { EN_STOCK: 'Disponible', VENDIDO: 'Vendido', EN_GARANTIA: 'En garantía', DE_BAJA: 'De baja' };
 class LabelSelectionError extends Error {}
-type LabelData = { barcodeValue: string; title: string; specsSummary?: string; locationName?: string; ingressDate?: string | null; hardwareItemId?: string; entryDate?: string; companyName?: string | null };
+type LabelData = { barcodeValue: string; title: string; specsSummary?: string; description?: string | null; locationName?: string; ingressDate?: string | null; hardwareItemId?: string; entryDate?: string; companyName?: string | null };
 type SelectedUnit = { serialNumber: string; createdAt: string };
 type LabelFormatId = 'dk-1209' | 'dk-11201';
 const LABEL_FORMATS: readonly { id: LabelFormatId; label: string; widthMm: number; heightMm: number }[] = [
@@ -165,6 +165,7 @@ function LabelSelection({ model, locationId, locationName }: { model: CatalogIte
       const printable = data.map((label) => {
         const apiSpecs = label.specsSummary?.trim();
         const resolvedSpecs = modelSpecs || (apiSpecs && apiSpecs.toUpperCase() !== 'N/A' ? apiSpecs : '');
+        const resolvedDescription = model.description?.trim() || label.description?.trim() || '';
         return {
           ...label,
           companyName: label.companyName ?? null,
@@ -174,6 +175,7 @@ function LabelSelection({ model, locationId, locationName }: { model: CatalogIte
           title,
           reference: model.model.trim(),
           specsSummary: resolvedSpecs || undefined,
+          description: resolvedDescription || undefined,
           ...(model.isSerialized ? { serialNumber: label.barcodeValue } : {}),
         };
       });
