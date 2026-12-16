@@ -163,7 +163,7 @@ it('allows selecting a billing company when a quantity model has stock from mult
   expect(createLabelsPreviewPages).toHaveBeenLastCalledWith([expect.objectContaining({ ingressDate: '2026-11-29T10:00:00.000Z' })], expect.any(Object));
 });
 
-it('includes model and technical specs (without description) when generating printable labels', async () => {
+it('includes model, technical specs, and description when generating printable labels', async () => {
   const laptopWithSpecs: CatalogItem = {
     ...product,
     id: 'laptop-specs',
@@ -176,7 +176,7 @@ it('includes model and technical specs (without description) when generating pri
     storageCapacity: '512GB SSD',
     gpu: 'RTX 3050',
     screenSize: '15.6"',
-    description: 'NO DEBE SALIR EN ETIQUETA',
+    description: 'Teclado español retroiluminado',
     isSerialized: false,
   };
   vi.mocked(listCatalog).mockResolvedValue({ items: [laptopWithSpecs], total: 1, page: 1, limit: 50 });
@@ -186,6 +186,7 @@ it('includes model and technical specs (without description) when generating pri
       barcodeValue: laptopWithSpecs.sku,
       title: 'Lenovo LOQ 15IAX9',
       specsSummary: 'i5 12450HX | 8GB DDR5 | 512GB SSD | RTX 3050 | 15.6"',
+      description: 'Teclado español retroiluminado',
       locationName: 'Central',
       purchasePrice: null,
       copyNumber: 1,
@@ -207,9 +208,9 @@ it('includes model and technical specs (without description) when generating pri
       title: 'Lenovo',
       reference: 'LOQ 15IAX9',
       specsSummary: 'i5 12450HX | 8GB DDR5 | 512GB SSD | RTX 3050 | 15.6"',
+      description: 'Teclado español retroiluminado',
     }),
   );
-  expect(JSON.stringify(sentLabels[0])).not.toContain('NO DEBE SALIR EN ETIQUETA');
 });
 
 it('prefers entryDate returned by getBatchLabels for serialized units', async () => {
