@@ -107,6 +107,9 @@ export function BarcodeLabelsPanel({ hardwareItem }: { hardwareItem?: HardwareIt
             <h4 className="font-semibold text-slate-900">{label.title}</h4>
             <p className="break-all font-mono text-sm text-slate-700">{label.barcodeValue}</p>
             <p className="text-sm text-slate-600">{label.specsSummary}</p>
+            {label.description && (
+              <p className="text-sm text-slate-600">{label.description}</p>
+            )}
             <p className="text-sm text-slate-600">{label.locationName}</p>
             {(label.color || label.companyName) && (
               <p className="text-xs text-slate-500">

@@ -9,6 +9,7 @@ export interface PrintableBarcodeLabel {
   serialNumber?: string;
   ingressDate?: string | null;
   specsSummary?: string;
+  description?: string | null;
   locationName?: string;
   companyName?: string | null;
 }
@@ -162,6 +163,80 @@ function formatIngressDate(value: string | null | undefined): string {
   return `${limaDay}/${limaMonth}/${limaYear}`;
 }
 
+function normalizeLabelDescription(raw?: string | null): string {
+  if (!raw) return '';
+  return raw
+    .replace(/\s*\r?\n\s*/g, ' · ')
+    .replace(/(?:·\s*){2,}/g, '· ')
+    .replace(/\s+/g, ' ')
+    .replace(/^(?:·\s*)+|(?:\s*·)+$/g, '')
+    .trim();
+}
+
+function stepBetweenBlocks(prevFontSize: number, nextFontSize: number, gapMm: number): number {
+  return (prevFontSize * 0.24 + nextFontSize * 0.78) * PT_MM + gapMm;
+}
+
+interface LayoutTier {
+  brandMaxFont: number;
+  brandMinFont: number;
+  refMaxFont: number;
+  refMinFont: number;
+  specsMaxFont: number;
+  specsMinFont: number;
+  specsMaxLines: number;
+  descMaxFont: number;
+  descMinFont: number;
+  descMaxLines: number;
+  footerMaxFont: number;
+  footerMinFont: number;
+  blockGapMm: number;
+  barcodeClearanceMm: number;
+}
+
+const LAYOUT_TIERS: readonly LayoutTier[] = [
+  {
+    brandMaxFont: 7.6, brandMinFont: 4.8,
+    refMaxFont: 5.8, refMinFont: 4.6,
+    specsMaxFont: 4.9, specsMinFont: 3.9, specsMaxLines: 2,
+    descMaxFont: 4.6, descMinFont: 3.8, descMaxLines: 2,
+    footerMaxFont: 5.8, footerMinFont: 5.0,
+    blockGapMm: 0.2, barcodeClearanceMm: 0.55,
+  },
+  {
+    brandMaxFont: 6.8, brandMinFont: 4.6,
+    refMaxFont: 5.4, refMinFont: 4.4,
+    specsMaxFont: 4.5, specsMinFont: 3.8, specsMaxLines: 2,
+    descMaxFont: 4.3, descMinFont: 3.7, descMaxLines: 2,
+    footerMaxFont: 5.4, footerMinFont: 4.8,
+    blockGapMm: 0.15, barcodeClearanceMm: 0.48,
+  },
+  {
+    brandMaxFont: 6.6, brandMinFont: 4.6,
+    refMaxFont: 5.2, refMinFont: 4.3,
+    specsMaxFont: 4.5, specsMinFont: 3.8, specsMaxLines: 2,
+    descMaxFont: 4.3, descMinFont: 3.7, descMaxLines: 1,
+    footerMaxFont: 5.4, footerMinFont: 4.8,
+    blockGapMm: 0.14, barcodeClearanceMm: 0.45,
+  },
+  {
+    brandMaxFont: 6.2, brandMinFont: 4.5,
+    refMaxFont: 5.0, refMinFont: 4.2,
+    specsMaxFont: 4.4, specsMinFont: 3.7, specsMaxLines: 1,
+    descMaxFont: 4.2, descMinFont: 3.6, descMaxLines: 1,
+    footerMaxFont: 5.2, footerMinFont: 4.8,
+    blockGapMm: 0.12, barcodeClearanceMm: 0.42,
+  },
+  {
+    brandMaxFont: 5.4, brandMinFont: 4.2,
+    refMaxFont: 4.6, refMinFont: 3.9,
+    specsMaxFont: 4.0, specsMinFont: 3.5, specsMaxLines: 1,
+    descMaxFont: 3.9, descMinFont: 3.5, descMaxLines: 1,
+    footerMaxFont: 5.0, footerMinFont: 4.6,
+    blockGapMm: 0.08, barcodeClearanceMm: 0.36,
+  },
+];
+
 function fitTextLines(
   measure: jsPDF,
   value: string,
@@ -172,7 +247,7 @@ function fitTextLines(
     measure.setFont('helvetica', options.bold ? 'bold' : 'normal');
     measure.setFontSize(fontSize);
     const lines = measure.splitTextToSize(value, options.maxWidth) as string[];
-    if (lines.length <= options.maxLines) return { lines, fontSize, lineStep: Math.max(1.75, fontSize * PT_MM * 1.08) };
+    if (lines.length <= options.maxLines) return { lines, fontSize, lineStep: Math.max(1.56, fontSize * PT_MM * 1.08) };
     fontSize = Math.round((fontSize - 0.25) * 100) / 100;
   }
   throw new Error(options.message);
@@ -187,24 +262,31 @@ function fitSpecsLines(
   measure.setFont('helvetica', 'normal');
   while (fontSize >= options.minFont) {
     measure.setFontSize(fontSize);
-    const lines = measure.splitTextToSize(value, options.maxWidth) as string[];
-    if (lines.length <= options.maxLines) {
-      return { lines, fontSize, lineStep: Math.max(1.5, fontSize * PT_MM * 1.06) };
+    const lines = (measure.splitTextToSize(value, options.maxWidth) as string[]).map((line) => line.trim());
+    if (lines.length <= options.maxLines && lines.every((line) => measure.getTextWidth(line) <= options.maxWidth)) {
+      return { lines, fontSize, lineStep: Math.max(1.36, fontSize * PT_MM * 1.06) };
     }
     fontSize = Math.round((fontSize - 0.2) * 100) / 100;
   }
 
   measure.setFontSize(options.minFont);
-  const wrapped = measure.splitTextToSize(value, options.maxWidth) as string[];
-  const lines = wrapped.slice(0, options.maxLines);
+  const wrapped = (measure.splitTextToSize(value, options.maxWidth) as string[]).map((line) => line.trim());
+  const lines = wrapped.slice(0, options.maxLines).map((line) => {
+    if (measure.getTextWidth(line) <= options.maxWidth) return line;
+    let clamped = line;
+    while (clamped.length > 1 && measure.getTextWidth(`${clamped}…`) > options.maxWidth) {
+      clamped = clamped.slice(0, -1).trimEnd();
+    }
+    return `${clamped}…`;
+  });
   if (wrapped.length > options.maxLines && lines.length > 0) {
-    let last = lines[lines.length - 1].trimEnd();
+    let last = lines[lines.length - 1].replace(/…$/, '').trimEnd();
     while (last.length > 1 && measure.getTextWidth(`${last}…`) > options.maxWidth) {
       last = last.slice(0, -1).trimEnd();
     }
     lines[lines.length - 1] = `${last}…`;
   }
-  return { lines, fontSize: options.minFont, lineStep: Math.max(1.5, options.minFont * PT_MM * 1.06) };
+  return { lines, fontSize: options.minFont, lineStep: Math.max(1.36, options.minFont * PT_MM * 1.06) };
 }
 
 function resolveModuleMm(bitCount: number, labelWidth: number, format: LabelFormatSpec): number {
@@ -257,65 +339,162 @@ function planLabelSheets(labels: readonly PrintableBarcodeLabel[], options: Labe
       { text: headerLeft.text, x: MARGIN_MM, y: headerY, size: headerLeft.fontSize, bold: true, align: 'left' },
       { text: ingressDate, x: width - MARGIN_MM, y: headerY, size: headerSize, bold: false, align: 'right' },
     ];
-    const brand = fitTextLines(measure, label.title.trim() || 'Producto', {
-      bold: true, maxFont: 7.6, minFont: 4.8, maxLines: 2, maxWidth: usableWidth,
-      message: 'El nombre de marca es demasiado largo para los formatos disponibles sin omitir texto.',
-    });
-    const referenceText = label.reference?.trim();
-    const reference = referenceText ? fitTextLines(measure, referenceText, {
-      bold: false, maxFont: 5.8, minFont: 4.6, maxLines: 2, maxWidth: usableWidth,
-      message: 'El modelo es demasiado largo para los formatos disponibles sin omitir texto.',
-    }) : { lines: [], fontSize: 5, lineStep: 0 };
+    const brandTitle = label.title.trim() || 'Producto';
+    const referenceText = label.reference?.trim() ?? '';
     const rawSpecsText = label.specsSummary?.trim();
     const specsText = rawSpecsText && rawSpecsText.toUpperCase() !== 'N/A' ? rawSpecsText : '';
-    let specs = specsText
-      ? fitSpecsLines(measure, specsText, { maxFont: 4.9, minFont: 3.9, maxLines: 2, maxWidth: usableWidth })
-      : { lines: [], fontSize: 4.2, lineStep: 0 };
+    const descriptionText = normalizeLabelDescription(label.description);
     const rawCode = (label.serialNumber ?? label.barcodeValue).trim();
     const footerText = rawCode.replace(/^(?:S\/N|SKU)\s*:\s*/i, '').trim() || rawCode;
-    const footer = fitTextLines(measure, footerText, {
-      bold: false, maxFont: 5.8, minFont: 5, maxLines: 2, maxWidth: usableWidth,
-      message: 'El número de serie o código es demasiado largo para los formatos disponibles sin omitir texto.',
-    });
-    const blockTop = dividerY + 1.1;
     const bottomSafePadding = 2.6;
-    const footerGap = Math.max(1.85, footer.fontSize * PT_MM * 0.8 + 0.42);
-    const footerBottomOffset = footer.lineStep * (footer.lines.length - 1);
 
-    const computeBodyLayout = (currentSpecs: typeof specs) => {
-      const brandY = brand.lineStep * (brand.lines.length - 1);
-      const modelStart = brandY + brand.lineStep + (reference.lines.length ? 0.25 : 0);
-      const modelBottom = reference.lines.length
-        ? modelStart + reference.lineStep * (reference.lines.length - 1)
-        : brandY;
-      const specsStart = modelBottom + (reference.lines.length ? reference.lineStep : brand.lineStep) + (currentSpecs.lines.length ? 0.15 : 0);
-      const textBottom = currentSpecs.lines.length
-        ? specsStart + currentSpecs.lineStep * (currentSpecs.lines.length - 1)
-        : modelBottom;
-      const barcodeY = textBottom + 0.85;
-      const barcodeHeight = Math.min(6.4, height - bottomSafePadding - blockTop - (barcodeY + footerGap + footerBottomOffset));
-      return { modelStart, specsStart, barcodeY, barcodeHeight };
-    };
+    let selectedPlan: {
+      brand: { lines: string[]; fontSize: number; lineStep: number };
+      reference: { lines: string[]; fontSize: number; lineStep: number };
+      specs: { lines: string[]; fontSize: number; lineStep: number };
+      description: { lines: string[]; fontSize: number; lineStep: number };
+      footer: { lines: string[]; fontSize: number; lineStep: number };
+      blockTop: number;
+      footerGap: number;
+      footerBottomOffset: number;
+      modelStart: number;
+      specsStart: number;
+      descriptionStart: number;
+      barcodeY: number;
+      barcodeHeight: number;
+    } | null = null;
+    let lastFitError: unknown = null;
 
-    let layout = computeBodyLayout(specs);
-    if (layout.barcodeHeight < MIN_BARCODE_HEIGHT_MM && specs.lines.length > 1) {
-      specs = fitSpecsLines(measure, specsText, { maxFont: 4.5, minFont: 3.8, maxLines: 1, maxWidth: usableWidth });
-      layout = computeBodyLayout(specs);
+    for (const tier of LAYOUT_TIERS) {
+      try {
+        const brand = fitTextLines(measure, brandTitle, {
+          bold: true,
+          maxFont: tier.brandMaxFont,
+          minFont: tier.brandMinFont,
+          maxLines: 2,
+          maxWidth: usableWidth,
+          message: 'El nombre de marca es demasiado largo para los formatos disponibles sin omitir texto.',
+        });
+        const reference = referenceText
+          ? fitTextLines(measure, referenceText, {
+              bold: false,
+              maxFont: tier.refMaxFont,
+              minFont: tier.refMinFont,
+              maxLines: 2,
+              maxWidth: usableWidth,
+              message: 'El modelo es demasiado largo para los formatos disponibles sin omitir texto.',
+            })
+          : { lines: [], fontSize: tier.refMinFont, lineStep: 0 };
+        const specs = specsText
+          ? fitSpecsLines(measure, specsText, {
+              maxFont: tier.specsMaxFont,
+              minFont: tier.specsMinFont,
+              maxLines: tier.specsMaxLines,
+              maxWidth: usableWidth,
+            })
+          : { lines: [], fontSize: tier.specsMinFont, lineStep: 0 };
+        const description = descriptionText
+          ? fitSpecsLines(measure, descriptionText, {
+              maxFont: tier.descMaxFont,
+              minFont: tier.descMinFont,
+              maxLines: tier.descMaxLines,
+              maxWidth: usableWidth,
+            })
+          : { lines: [], fontSize: tier.descMinFont, lineStep: 0 };
+        const footer = fitTextLines(measure, footerText, {
+          bold: false,
+          maxFont: tier.footerMaxFont,
+          minFont: tier.footerMinFont,
+          maxLines: 2,
+          maxWidth: usableWidth,
+          message: 'El número de serie o código es demasiado largo para los formatos disponibles sin omitir texto.',
+        });
+
+        let cursor = brand.lineStep * (brand.lines.length - 1);
+        let lastFont = brand.fontSize;
+        let modelStart = 0;
+        if (reference.lines.length > 0) {
+          modelStart = cursor + stepBetweenBlocks(lastFont, reference.fontSize, tier.blockGapMm);
+          cursor = modelStart + reference.lineStep * (reference.lines.length - 1);
+          lastFont = reference.fontSize;
+        }
+        let specsStart = 0;
+        if (specs.lines.length > 0) {
+          specsStart = cursor + stepBetweenBlocks(lastFont, specs.fontSize, tier.blockGapMm);
+          cursor = specsStart + specs.lineStep * (specs.lines.length - 1);
+          lastFont = specs.fontSize;
+        }
+        let descriptionStart = 0;
+        if (description.lines.length > 0) {
+          descriptionStart = cursor + stepBetweenBlocks(lastFont, description.fontSize, tier.blockGapMm);
+          cursor = descriptionStart + description.lineStep * (description.lines.length - 1);
+          lastFont = description.fontSize;
+        }
+
+        const barcodeY = cursor + lastFont * PT_MM * 0.24 + tier.barcodeClearanceMm;
+        const blockTop = dividerY + Math.max(1.1, brand.fontSize * PT_MM * 0.75 + 0.32);
+        const footerGap = Math.max(1.85, footer.fontSize * PT_MM * 0.8 + 0.42);
+        const footerBottomOffset = footer.lineStep * (footer.lines.length - 1);
+        const barcodeHeight = Math.min(
+          6.4,
+          height - bottomSafePadding - blockTop - (barcodeY + footerGap + footerBottomOffset),
+        );
+
+        const candidate = {
+          brand,
+          reference,
+          specs,
+          description,
+          footer,
+          blockTop,
+          footerGap,
+          footerBottomOffset,
+          modelStart,
+          specsStart,
+          descriptionStart,
+          barcodeY,
+          barcodeHeight,
+        };
+        selectedPlan = candidate;
+        if (barcodeHeight >= MIN_BARCODE_HEIGHT_MM) {
+          break;
+        }
+      } catch (err) {
+        lastFitError = err;
+      }
     }
-    if (layout.barcodeHeight < MIN_BARCODE_HEIGHT_MM) {
-      throw new Error('El nombre, modelo, características y número de serie no dejan altura suficiente para un código de barras legible en esta etiqueta.');
+
+    if (!selectedPlan) {
+      throw lastFitError instanceof Error
+        ? lastFitError
+        : new Error('No se pudo ajustar el texto dentro del formato de etiqueta.');
     }
+    if (selectedPlan.barcodeHeight < MIN_BARCODE_HEIGHT_MM) {
+      throw new Error('El nombre, modelo, características, descripción y número de serie no dejan altura suficiente para un código de barras legible en esta etiqueta.');
+    }
+
+    const {
+      brand,
+      reference,
+      specs,
+      description,
+      footer,
+      blockTop,
+      footerGap,
+      footerBottomOffset,
+    } = selectedPlan;
 
     brand.lines.forEach((text, index) => texts.push({ text, x: width / 2, y: index * brand.lineStep, size: brand.fontSize, bold: true, align: 'center' }));
-    reference.lines.forEach((text, index) => texts.push({ text, x: width / 2, y: layout.modelStart + index * reference.lineStep, size: reference.fontSize, bold: false, align: 'center' }));
-    specs.lines.forEach((text, index) => texts.push({ text, x: width / 2, y: layout.specsStart + index * specs.lineStep, size: specs.fontSize, bold: false, align: 'center' }));
+    reference.lines.forEach((text, index) => texts.push({ text, x: width / 2, y: selectedPlan.modelStart + index * reference.lineStep, size: reference.fontSize, bold: false, align: 'center' }));
+    specs.lines.forEach((text, index) => texts.push({ text, x: width / 2, y: selectedPlan.specsStart + index * specs.lineStep, size: specs.fontSize, bold: false, align: 'center' }));
+    description.lines.forEach((text, index) => texts.push({ text, x: width / 2, y: selectedPlan.descriptionStart + index * description.lineStep, size: description.fontSize, bold: false, align: 'center' }));
 
-    const blockBottom = layout.barcodeY + layout.barcodeHeight + footerGap + footerBottomOffset;
+    const blockBottom = selectedPlan.barcodeY + selectedPlan.barcodeHeight + footerGap + footerBottomOffset;
     const verticalOffset = Math.max(0, (height - bottomSafePadding - blockTop - blockBottom) / 2);
     const bodyOffset = blockTop + verticalOffset;
     for (const text of texts.slice(2)) text.y += bodyOffset;
-    const placedBarcodeY = layout.barcodeY + bodyOffset;
-    const barcodeHeight = layout.barcodeHeight;
+    const placedBarcodeY = selectedPlan.barcodeY + bodyOffset;
+    const barcodeHeight = selectedPlan.barcodeHeight;
     footer.lines.forEach((text, index) => texts.push({ text, x: width / 2, y: placedBarcodeY + barcodeHeight + footerGap + index * footer.lineStep, size: footer.fontSize, bold: false, align: 'center' }));
     const startX = (width - barsWidth) / 2;
     const bars: LabelDrawing['bars'] = [];
