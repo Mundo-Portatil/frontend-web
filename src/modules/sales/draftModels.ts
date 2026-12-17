@@ -159,14 +159,23 @@ export function saleDraftReducer(state: SaleDraft, action: SaleDraftAction): Sal
   switch (action.type) {
     case 'field':
       return { ...state, ...action.patch };
-    case 'addLine':
-      return { ...state, lines: applyAddLine(state.lines, action.line) };
+    case 'addLine': {
+      const nextLines = applyAddLine(state.lines, action.line);
+      const inferredCompanyId =
+        state.companyId ||
+        (action.line.kind !== 'pass' && action.line.companyId ? action.line.companyId : '');
+      return { ...state, companyId: inferredCompanyId, lines: nextLines };
+    }
     case 'addLines': {
       let nextLines = state.lines;
+      let inferredCompanyId = state.companyId;
       for (const line of action.lines) {
         nextLines = applyAddLine(nextLines, line);
+        if (!inferredCompanyId && line.kind !== 'pass' && line.companyId) {
+          inferredCompanyId = line.companyId;
+        }
       }
-      return { ...state, lines: nextLines };
+      return { ...state, companyId: inferredCompanyId, lines: nextLines };
     }
     case 'updateLine':
       return {

@@ -54,11 +54,19 @@ describe('sales permissions and validation', () => {
     expect(canViewSales('TECNICO')).toBe(true);
   });
 
-  it('rejects mixing own items from different companies and requires companyId for pass-only sales', () => {
-    const mixed = baseDraft({
+  it('allows mixing own items from different companies when billing companyId is chosen and requires companyId when ambiguous or pass-only', () => {
+    const mixedWithoutChoice = baseDraft({
+      companyId: '',
       lines: [serialLine, { ...qtyGiftLine, companyId: 'comp-2', companyName: 'Otra S.A.C.' }],
     });
-    expect(validateSaleDraft(mixed)).toMatch(/distintas empresas/);
+    expect(validateSaleDraft(mixedWithoutChoice)).toMatch(/empresa de facturación/);
+
+    const mixedWithChoice = baseDraft({
+      companyId: 'comp-2',
+      lines: [serialLine, { ...qtyGiftLine, companyId: 'comp-2', companyName: 'Otra S.A.C.' }],
+    });
+    expect(validateSaleDraft(mixedWithChoice)).toBeNull();
+    expect(toCreateSaleInput(mixedWithChoice).companyId).toBe('comp-2');
 
     const passLine: SaleDraftLine = {
       lineId: 'p1',
@@ -72,12 +80,15 @@ describe('sales permissions and validation', () => {
       passAgreedCost: 1000,
       isGift: false,
     };
-    expect(validateSaleDraft(baseDraft({ lines: [passLine], companyId: '' }))).toMatch(/empresa emisora/);
+    expect(validateSaleDraft(baseDraft({ lines: [passLine], companyId: '' }))).toMatch(/empresa de facturación/);
     expect(validateSaleDraft(baseDraft({ lines: [passLine], companyId: 'comp-1' }))).toBeNull();
   });
 
-  it('enforces RUC 11 digits for FACTURA and mixed payment sum matching total', () => {
-    expect(validateSaleDraft(baseDraft({ receiptType: 'FACTURA', customerDocType: 'DNI', customerDocNumber: '12345678' }))).toMatch(/RUC/);
+  it('makes customer document and name optional while validating non-empty DNI/RUC and mixed payment sum', () => {
+    expect(validateSaleDraft(baseDraft({ customerName: '', customerDocType: 'SIN_DOC', customerDocNumber: '' }))).toBeNull();
+    expect(validateSaleDraft(baseDraft({ receiptType: 'FACTURA', customerName: '', customerDocType: 'SIN_DOC', customerDocNumber: '' }))).toBeNull();
+    expect(validateSaleDraft(baseDraft({ customerDocType: 'DNI', customerDocNumber: '1234' }))).toMatch(/8 dígitos/);
+    expect(validateSaleDraft(baseDraft({ customerDocType: 'RUC', customerDocNumber: '20601' }))).toMatch(/11 dígitos/);
     expect(validateSaleDraft(baseDraft({ receiptType: 'FACTURA', customerDocType: 'RUC', customerDocNumber: '20601234567' }))).toBeNull();
 
     const badMixed = baseDraft({
@@ -93,7 +104,7 @@ describe('sales permissions and validation', () => {
     expect(validateSaleDraft(okMixed)).toBeNull();
   });
 
-  it('maps lines cleanly and forces unitPrice to 0 when marked as gift', () => {
+  it('maps lines cleanly, includes chosen billing companyId, and forces unitPrice to 0 when marked as gift', () => {
     let draft = baseDraft();
     draft = saleDraftReducer(draft, { type: 'updateLine', lineId: 'l1', patch: { isGift: true } });
     expect(draft.lines[0].unitPrice).toBe(0);
@@ -102,6 +113,7 @@ describe('sales permissions and validation', () => {
     const payload = toCreateSaleInput(draft);
     expect(payload).toEqual({
       receiptType: 'BOLETA',
+      companyId: 'comp-1',
       locationId: 'puesto-1',
       sellerUserId: 'seller-1',
       customerDocType: 'SIN_DOC',
@@ -112,6 +124,11 @@ describe('sales permissions and validation', () => {
         { isThirdPartyPass: false, sourceLocationId: 'puesto-1', catalogId: 'cat-mouse', companyId: 'comp-1', quantity: 1, unitPrice: 0, isGift: true },
       ],
     });
+
+    const anonymousPayload = toCreateSaleInput(baseDraft({ customerName: '   ', customerDocType: 'DNI', customerDocNumber: '' }));
+    expect(anonymousPayload.customerName).toBeUndefined();
+    expect(anonymousPayload.customerDocType).toBe('SIN_DOC');
+    expect(anonymousPayload.customerDocNumber).toBeUndefined();
   });
 
   it('accumulates identical gift quantity lines in addLines and guards total available stock', () => {
@@ -141,5 +158,17 @@ describe('sales permissions and validation', () => {
       isGift: false,
     };
     expect(validateSaleDraft(baseDraft({ lines: [draft.lines[0], paidLine] }))).toMatch(/excede el stock disponible/);
+  });
+
+  it('rejects non-gift lines with price 0 before reviewing receipt and allows price 0 only when marked as gift', () => {
+    const zeroSerial = baseDraft({
+      lines: [{ ...serialLine, unitPrice: 0, isGift: false }],
+    });
+    expect(validateSaleDraft(zeroSerial)).toMatch(/mayor a S\/ 0\.00 para "Lenovo LOQ" o márcalo como regalo/);
+
+    const giftSerial = baseDraft({
+      lines: [{ ...serialLine, unitPrice: 0, isGift: true }],
+    });
+    expect(validateSaleDraft(giftSerial)).toBeNull();
   });
 });

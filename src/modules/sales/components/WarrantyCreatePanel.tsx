@@ -103,8 +103,8 @@ export function WarrantyCreatePanel({
     }
     if (type === 'CAMBIO_EQUIPO') {
       const price = Number(repPrice);
-      if (!repHardwareId || !Number.isFinite(price) || price < 0) {
-        setError('Busca un equipo de reemplazo válido e ingresa su precio.');
+      if (!repHardwareId || !Number.isFinite(price) || price <= 0) {
+        setError('Busca un equipo de reemplazo válido e ingresa un precio mayor a 0.');
         return;
       }
     }
@@ -124,11 +124,12 @@ export function WarrantyCreatePanel({
           ? {
               replacementSale: {
                 receiptType: repReceiptType,
+                companyId: sale.companyId,
                 locationId: sale.locationId,
                 sellerUserId: sale.sellerUserId,
                 customerDocType: sale.customerDocType,
                 ...(sale.customerDocNumber ? { customerDocNumber: sale.customerDocNumber } : {}),
-                customerName: sale.customerName,
+                ...(sale.customerName ? { customerName: sale.customerName } : {}),
                 ...(sale.customerAddress ? { customerAddress: sale.customerAddress } : {}),
                 paymentMethod: repPaymentMethod,
                 items: [
@@ -185,7 +186,7 @@ export function WarrantyCreatePanel({
         <div className="space-y-4 border-t border-slate-100 pt-4">
           <div className="rounded-lg bg-slate-50 p-3 text-sm">
             <p className="font-semibold text-slate-900">
-              {sale.receiptNumber} · {sale.customerName} · Total S/ {sale.totalAmount.toFixed(2)}
+              {sale.receiptNumber}{sale.customerName ? ` · ${sale.customerName}` : ''} · Total S/ {sale.totalAmount.toFixed(2)}
             </p>
           </div>
 

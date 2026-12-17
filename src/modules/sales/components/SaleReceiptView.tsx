@@ -25,7 +25,7 @@ export function SaleReceiptView({ receipt }: { receipt: ReceiptResponse }) {
 
       <section className="space-y-1 border-b border-dashed border-slate-300 pb-3 font-sans text-xs">
         <p><span className="text-slate-500">Fecha:</span> {formatDate(receipt.issuedAt)}</p>
-        <p><span className="text-slate-500">Cliente:</span> {receipt.customer.name}</p>
+        <p><span className="text-slate-500">Cliente:</span> {receipt.customer.name?.trim() || '—'}</p>
         {receipt.customer.docNumber && (
           <p><span className="text-slate-500">{receipt.customer.docType}:</span> {receipt.customer.docNumber}</p>
         )}

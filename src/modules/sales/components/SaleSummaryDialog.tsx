@@ -70,7 +70,7 @@ export function SaleSummaryDialog({
         <dl className="mt-3 grid gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm sm:grid-cols-2">
           <div><dt className="text-xs text-slate-500">Empresa emisora</dt><dd className="font-medium text-slate-900">{companyName}</dd></div>
           <div><dt className="text-xs text-slate-500">Sede / Puesto</dt><dd className="font-medium text-slate-900">{locationName}</dd></div>
-          <div><dt className="text-xs text-slate-500">Cliente</dt><dd className="font-medium text-slate-900">{draft.customerName} {draft.customerDocNumber ? `(${draft.customerDocNumber})` : ''}</dd></div>
+          <div><dt className="text-xs text-slate-500">Cliente</dt><dd className="font-medium text-slate-900">{draft.customerName.trim() || '—'}{draft.customerDocNumber.trim() ? ` (${draft.customerDocNumber.trim()})` : ''}</dd></div>
           <div><dt className="text-xs text-slate-500">Vendedor</dt><dd className="font-medium text-slate-900">{sellerName}</dd></div>
         </dl>
 

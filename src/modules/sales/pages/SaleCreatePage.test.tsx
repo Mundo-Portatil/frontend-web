@@ -134,8 +134,8 @@ describe('SaleCreatePage', () => {
       </MemoryRouter>,
     );
 
-    await screen.findByLabelText('Nombre o razón social *');
-    await user.type(screen.getByLabelText('Nombre o razón social *'), 'Juan Pérez');
+    await screen.findByLabelText('Nombre o razón social (opcional)');
+    await user.type(screen.getByLabelText('Nombre o razón social (opcional)'), 'Juan Pérez');
 
     await user.type(screen.getByLabelText('Serie o código'), 'SN-100');
     await user.click(screen.getByRole('button', { name: 'Agregar' }));
@@ -178,14 +178,13 @@ describe('SaleCreatePage', () => {
       </MemoryRouter>,
     );
 
-    await screen.findByLabelText('Nombre o razón social *');
+    await screen.findByLabelText('Nombre o razón social (opcional)');
     await user.click(screen.getByRole('button', { name: 'Revisar comprobante' }));
 
     const alerts = await screen.findAllByRole('alert');
     expect(alerts.length).toBeGreaterThanOrEqual(2);
-    expect(alerts.some((el) => /Ingresa el nombre o razón social del cliente/.test(el.textContent ?? ''))).toBe(true);
+    expect(alerts.some((el) => /Agrega al menos un producto/.test(el.textContent ?? ''))).toBe(true);
     expect(scrollIntoViewMock).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' });
-    expect(screen.getByLabelText('Nombre o razón social *')).toHaveFocus();
   });
 
   it('expands an active gift kit (quantity + serialized x2) into isGift=true lines and submits sale', async () => {
@@ -311,8 +310,8 @@ describe('SaleCreatePage', () => {
     const user = userEvent.setup();
     render(<MemoryRouter><SaleCreatePage /></MemoryRouter>);
 
-    await screen.findByLabelText('Nombre o razón social *');
-    await user.type(screen.getByLabelText('Nombre o razón social *'), 'María López');
+    await screen.findByLabelText('Nombre o razón social (opcional)');
+    await user.type(screen.getByLabelText('Nombre o razón social (opcional)'), 'María López');
 
     await user.type(screen.getByLabelText('Serie o código'), 'SN-100');
     await user.click(screen.getByRole('button', { name: 'Agregar' }));
@@ -428,7 +427,7 @@ describe('SaleCreatePage', () => {
     const user = userEvent.setup();
     render(<MemoryRouter><SaleCreatePage /></MemoryRouter>);
 
-    await screen.findByLabelText('Nombre o razón social *');
+    await screen.findByLabelText('Nombre o razón social (opcional)');
     await user.click(screen.getByRole('tab', { name: 'Agregar Kit de Regalo' }));
     const kitSection = screen.getByRole('region', { name: 'Agregar kit de regalo' });
 
@@ -449,5 +448,153 @@ describe('SaleCreatePage', () => {
 
     expect(await screen.findByText(`Cantidad: 1 · ${puesto.name} · ${company.name}`)).toBeInTheDocument();
     expect(screen.getByText(`Serie: GIFT-CENTRAL-1 · ${warehouse.name} · ${company.name}`)).toBeInTheDocument();
+  });
+
+  it('registers a multi-company sale without customer document or name and emits under the chosen billing company', async () => {
+    const companyB = {
+      id: 'comp-2',
+      name: 'ROSA COMERCIAL',
+      ruc: '20608889991',
+      address: 'Av. Grau 250',
+      active: true,
+      createdAt: '',
+      updatedAt: '',
+    };
+    vi.mocked(listCompanies).mockResolvedValue([company, companyB]);
+    vi.mocked(lookupHardware)
+      .mockResolvedValueOnce({
+        id: 'hw-1',
+        serialNumber: 'SN-COMP1',
+        catalogId: 'cat-1',
+        catalogName: 'Lenovo LOQ',
+        locationId: 'loc-central',
+        companyId: company.id,
+        companyName: company.name,
+        status: 'EN_STOCK',
+        purchasePrice: 2000,
+        createdAt: '',
+        updatedAt: '',
+      })
+      .mockResolvedValueOnce({
+        id: 'hw-2',
+        serialNumber: 'SN-COMP2',
+        catalogId: 'cat-2',
+        catalogName: 'Asus Vivobook',
+        locationId: 'loc-puesto',
+        companyId: companyB.id,
+        companyName: companyB.name,
+        status: 'EN_STOCK',
+        purchasePrice: 1800,
+        createdAt: '',
+        updatedAt: '',
+      });
+    vi.mocked(createSale).mockResolvedValue({
+      id: 'sale-multi-comp',
+      receiptType: 'BOLETA',
+      series: 'B001',
+      correlative: 9,
+      receiptNumber: 'B001-00000009',
+      companyId: companyB.id,
+      companyName: companyB.name,
+      companyRuc: companyB.ruc,
+      locationId: warehouse.id,
+      locationName: warehouse.name,
+      sellerUserId: seller.id,
+      sellerName: seller.name,
+      registeredByUserId: seller.id,
+      registeredByName: seller.name,
+      customerDocType: 'SIN_DOC',
+      customerDocNumber: null,
+      customerName: '',
+      customerAddress: null,
+      paymentCondition: 'CONTADO',
+      observation: null,
+      taxableAmount: 3813.56,
+      igvAmount: 686.44,
+      totalAmount: 4500,
+      paymentMethod: 'EFECTIVO',
+      paymentBreakdown: null,
+      status: 'EMITIDA',
+      sunatStatus: 'PENDIENTE_ENVIO',
+      sunatHash: null,
+      originalSaleId: null,
+      voidReason: null,
+      voidedAt: null,
+      voidedByUserId: null,
+      itemsCount: 2,
+      createdAt: '',
+      updatedAt: '',
+      items: [
+        { id: 'i1', sourceLocationId: 'loc-central', sourceLocationName: warehouse.name, itemId: 'hw-1', quantityStockId: null, catalogId: 'cat-1', descriptionSnapshot: 'Lenovo LOQ', serialNumberSnapshot: 'SN-COMP1', unitMeasure: 'UND', quantity: 1, unitPrice: 2500, subtotal: 2500, isGift: false, isThirdPartyPass: false, passOriginStore: null, passBrand: null, passModel: null, passAgreedCost: null, passPaid: false, passPaidAt: null, passPaidNotes: null },
+        { id: 'i2', sourceLocationId: 'loc-puesto', sourceLocationName: puesto.name, itemId: 'hw-2', quantityStockId: null, catalogId: 'cat-2', descriptionSnapshot: 'Asus Vivobook', serialNumberSnapshot: 'SN-COMP2', unitMeasure: 'UND', quantity: 1, unitPrice: 2000, subtotal: 2000, isGift: false, isThirdPartyPass: false, passOriginStore: null, passBrand: null, passModel: null, passAgreedCost: null, passPaid: false, passPaidAt: null, passPaidNotes: null },
+      ],
+    });
+
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={['/sales/new']}>
+        <Routes>
+          <Route path="/sales/new" element={<SaleCreatePage />} />
+          <Route path="/sales/:id" element={<SaleDetailStub />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByLabelText('Empresa de facturación *');
+
+    await user.type(screen.getByLabelText('Serie o código'), 'SN-COMP1');
+    await user.click(screen.getByRole('button', { name: 'Agregar' }));
+    await screen.findByText('Lenovo LOQ');
+    await user.clear(screen.getByLabelText('Precio venta (S/) de Lenovo LOQ'));
+    await user.type(screen.getByLabelText('Precio venta (S/) de Lenovo LOQ'), '2500');
+
+    await user.type(screen.getByLabelText('Serie o código'), 'SN-COMP2');
+    await user.click(screen.getByRole('button', { name: 'Agregar' }));
+    await screen.findByText('Asus Vivobook');
+    await user.clear(screen.getByLabelText('Precio venta (S/) de Asus Vivobook'));
+    await user.type(screen.getByLabelText('Precio venta (S/) de Asus Vivobook'), '2000');
+
+    // Elegir explícitamente a qué empresa de facturación saldrá la boleta (sin llenar DNI ni nombre de cliente)
+    await user.selectOptions(screen.getByLabelText('Empresa de facturación *'), companyB.id);
+
+    await user.click(screen.getByRole('button', { name: 'Revisar comprobante' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('ROSA COMERCIAL')).toBeInTheDocument();
+    expect(within(dialog).getByText('—')).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Emitir comprobante' }));
+
+    await waitFor(() => expect(createSale).toHaveBeenCalledTimes(1));
+    expect(createSale).toHaveBeenCalledWith(
+      expect.objectContaining({
+        receiptType: 'BOLETA',
+        companyId: companyB.id,
+        customerDocType: 'SIN_DOC',
+      }),
+    );
+    expect(vi.mocked(createSale).mock.calls[0][0].customerName).toBeUndefined();
+    expect(await screen.findByTestId('sale-detail-redirect')).toHaveTextContent('Detalle de venta recién emitida');
+  });
+
+  it('blocks Revisar comprobante when a line has price 0 unless marked as Regalo', async () => {
+    const user = userEvent.setup();
+    render(<MemoryRouter><SaleCreatePage /></MemoryRouter>);
+
+    await screen.findByLabelText('Serie o código');
+    await user.type(screen.getByLabelText('Serie o código'), 'SN-100');
+    await user.click(screen.getByRole('button', { name: 'Agregar' }));
+    await screen.findByText('Lenovo LOQ');
+
+    // Sin ingresar precio (queda en 0) y sin marcar Regalo -> no abre modal y enfoca el campo de precio
+    await user.click(screen.getByRole('button', { name: 'Revisar comprobante' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const alerts = await screen.findAllByRole('alert');
+    expect(alerts.some((el) => /mayor a S\/ 0\.00 para "Lenovo LOQ" o márcalo como regalo/.test(el.textContent ?? ''))).toBe(true);
+    expect(screen.getByLabelText('Precio venta (S/) de Lenovo LOQ')).toHaveFocus();
+
+    // Si lo marca como Regalo, sí permite abrir la confirmación con precio 0
+    await user.click(screen.getByRole('checkbox', { name: 'Regalo' }));
+    await user.click(screen.getByRole('button', { name: 'Revisar comprobante' }));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
 });
