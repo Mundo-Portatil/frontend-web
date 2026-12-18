@@ -31,7 +31,12 @@ vi.mock('../modules/sales/services/thirdPartyPassService', () => ({
 vi.mock('../modules/sales/services/warrantyService', () => ({
   listWarranties: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, limit: 20 }),
   createWarranty: vi.fn(),
-  resolveWarrantyItem: vi.fn(),
+  getWarrantyAct: vi.fn(),
+  listPendingWarrantyItems: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, limit: 20 }),
+  resolvePendingWarrantyItem: vi.fn(),
+  resolveDirectWarrantyItem: vi.fn(),
+  listCreditNotes: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, limit: 20 }),
+  getCreditNoteReceipt: vi.fn(),
 }));
 
 vi.mock('../modules/foundation/locations/components/LocationSelector', () => ({

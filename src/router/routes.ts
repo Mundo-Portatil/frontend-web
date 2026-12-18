@@ -12,6 +12,7 @@ export const ROUTES = {
   salesKits: '/sales/kits',
   salesPasses: '/sales/passes',
   salesWarranties: '/sales/warranties',
+  salesCreditNotes: '/sales/credit-notes',
   locations: '/locations',
   users: '/users',
   profile: '/profile',

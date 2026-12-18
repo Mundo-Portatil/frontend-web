@@ -10,7 +10,12 @@ import { asAppError, type AppError } from '../../../services/api/errors';
 import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../../../utils/formStyles';
 import { formatDate } from '../../../utils/formatDate';
 import { SaleReceiptView } from '../components/SaleReceiptView';
-import type { ReceiptResponse, SaleDetail } from '../models';
+import {
+  SALE_STATUS_LABELS,
+  WARRANTY_TYPE_LABELS,
+  type ReceiptResponse,
+  type SaleDetail,
+} from '../models';
 import { SALES_REGISTER_ROLES } from '../permissions';
 import { getSaleDetail, getSaleReceipt } from '../services/salesService';
 
@@ -92,15 +97,54 @@ export function SaleDetailPage() {
           <div className="grid min-w-0 gap-5 lg:grid-cols-12 print:block">
             <section className="min-w-0 space-y-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 lg:col-span-6 print:hidden">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                <h2 className="font-mono text-lg font-bold text-slate-900">{detail.receiptNumber}</h2>
-                <StatusIndicator tone={detail.status === 'EMITIDA' ? 'success' : 'danger'}>
-                  {detail.status === 'EMITIDA' ? 'Emitida' : 'Anulada'}
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-mono text-lg font-bold text-slate-900">{detail.receiptNumber}</h2>
+                  {detail.isFreeTransfer && (
+                    <StatusIndicator tone="info">Transferencia gratuita</StatusIndicator>
+                  )}
+                </div>
+                <StatusIndicator
+                  tone={
+                    detail.status === 'EMITIDA'
+                      ? 'success'
+                      : detail.status === 'DEVUELTA_PARCIAL'
+                        ? 'warning'
+                        : 'danger'
+                  }
+                >
+                  {SALE_STATUS_LABELS[detail.status] ?? detail.status}
                 </StatusIndicator>
               </div>
+
+              {detail.isFreeTransfer && detail.freeTransferLegend && (
+                <div
+                  role="status"
+                  className="rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900"
+                >
+                  {detail.freeTransferLegend}
+                  {detail.referenceSaleId && detail.referenceReceiptNumber && (
+                    <>
+                      {' · Comprobante original: '}
+                      <Link
+                        className="font-mono font-semibold underline"
+                        to={`${ROUTES.sales}/${encodeURIComponent(detail.referenceSaleId)}`}
+                      >
+                        {detail.referenceReceiptNumber}
+                      </Link>
+                    </>
+                  )}
+                </div>
+              )}
 
               {detail.status === 'ANULADA' && detail.voidReason && (
                 <Notification kind="warning">
                   Comprobante anulado{detail.voidedAt ? ` el ${formatDate(detail.voidedAt)}` : ''}: {detail.voidReason}
+                </Notification>
+              )}
+
+              {detail.status === 'DEVUELTA_PARCIAL' && detail.voidReason && (
+                <Notification kind="warning">
+                  Devolución parcial registrada: {detail.voidReason}
                 </Notification>
               )}
 
@@ -116,25 +160,112 @@ export function SaleDetailPage() {
               <div className="border-t border-slate-100 pt-3">
                 <h3 className="mb-2 text-sm font-semibold text-slate-900">Ítems y origen de stock</h3>
                 <ul className="divide-y divide-slate-100 text-sm">
-                  {detail.items.map((item) => (
-                    <li key={item.id} className="flex items-start justify-between gap-2 py-2">
-                      <div>
-                        <p className="font-medium text-slate-900">{item.descriptionSnapshot}</p>
-                        <p className="text-xs text-slate-600">
-                          {item.isThirdPartyPass
-                            ? `Pase (${item.passOriginStore ?? 'Tercero'})`
-                            : `Origen: ${item.sourceLocationName ?? 'Sede'}`}
-                          {item.serialNumberSnapshot ? ` · Serie: ${item.serialNumberSnapshot}` : ''}
-                          {item.isGift ? ' · Regalo' : ''}
-                        </p>
-                      </div>
-                      <span className="whitespace-nowrap font-semibold tabular-nums text-slate-900">
-                        {item.quantity} x S/ {item.unitPrice.toFixed(2)}
-                      </span>
-                    </li>
-                  ))}
+                  {detail.items.map((item) => {
+                    const returnedQty = item.returnedQuantity ?? 0;
+                    const remainingQty =
+                      item.remainingQuantity ?? Math.max(0, item.quantity - returnedQty);
+                    return (
+                      <li key={item.id} className="flex items-start justify-between gap-2 py-2">
+                        <div>
+                          <p className="font-medium text-slate-900">{item.descriptionSnapshot}</p>
+                          <p className="text-xs text-slate-600">
+                            {item.isThirdPartyPass
+                              ? `Pase (${item.passOriginStore ?? 'Tercero'})`
+                              : `Origen: ${item.sourceLocationName ?? 'Sede'}`}
+                            {item.serialNumberSnapshot ? ` · Serie: ${item.serialNumberSnapshot}` : ''}
+                            {item.isGift ? ' · Regalo' : ''}
+                            {item.referenceUnitValue != null && item.referenceUnitValue > 0
+                              ? ` · Val. ref.: S/ ${item.referenceUnitValue.toFixed(2)}`
+                              : ''}
+                          </p>
+                          {returnedQty > 0 && (
+                            <p className="mt-0.5 text-xs font-medium text-amber-800">
+                              Devuelto / canjeado: {returnedQty} · Vigente: {remainingQty}
+                            </p>
+                          )}
+                        </div>
+                        <span className="whitespace-nowrap font-semibold tabular-nums text-slate-900">
+                          {item.quantity} x S/ {item.unitPrice.toFixed(2)}
+                        </span>
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
+
+              {((detail.warranties && detail.warranties.length > 0) ||
+                (detail.creditNotes && detail.creditNotes.length > 0)) && (
+                <div className="space-y-2 border-t border-slate-100 pt-3">
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    Garantías y Notas de Crédito asociadas
+                  </h3>
+                  {detail.warranties && detail.warranties.length > 0 && (
+                    <ul className="space-y-1.5 text-xs">
+                      {detail.warranties.map((w) => (
+                        <li
+                          key={w.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2"
+                        >
+                          <div>
+                            <span className="font-mono font-semibold text-slate-900">
+                              {w.code}
+                            </span>
+                            {' · '}
+                            <span>{WARRANTY_TYPE_LABELS[w.type] ?? w.type}</span>
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            <Link
+                              className="font-medium text-brand-700 hover:underline"
+                              to={`${ROUTES.salesWarranties}/${encodeURIComponent(w.id)}/act`}
+                            >
+                              Ver Acta
+                            </Link>
+                            {w.creditNoteId && w.creditNoteNumber && (
+                              <Link
+                                className="font-mono font-medium text-brand-700 hover:underline"
+                                to={`${ROUTES.salesCreditNotes}/${encodeURIComponent(w.creditNoteId)}`}
+                              >
+                                {w.creditNoteNumber}
+                              </Link>
+                            )}
+                            {w.freeTransferSaleId && w.freeTransferReceiptNumber && (
+                              <Link
+                                className="font-mono font-medium text-brand-700 hover:underline"
+                                to={`${ROUTES.sales}/${encodeURIComponent(w.freeTransferSaleId)}`}
+                              >
+                                {w.freeTransferReceiptNumber}
+                              </Link>
+                            )}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  {detail.creditNotes && detail.creditNotes.length > 0 && (
+                    <ul className="space-y-1 text-xs">
+                      {detail.creditNotes.map((cn) => (
+                        <li
+                          key={cn.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 px-3 py-1.5"
+                        >
+                          <span>
+                            Nota de Crédito{' '}
+                            <strong className="font-mono">{cn.creditNoteNumber}</strong>{' '}
+                            (Cód. SUNAT {cn.sunatReasonCode}) — S/ {cn.totalAmount.toFixed(2)}
+                          </span>
+                          <Link
+                            className="font-medium text-brand-700 hover:underline"
+                            to={`${ROUTES.salesCreditNotes}/${encodeURIComponent(cn.id)}`}
+                          >
+                            Imprimir NC
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
             </section>
 
             <div className="min-w-0 lg:col-span-6 print:w-full">

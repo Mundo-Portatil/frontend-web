@@ -31,6 +31,8 @@ const SalesHistoryPage = lazy(() => import('../modules/sales/pages/SalesHistoryP
 const SaleDetailPage = lazy(() => import('../modules/sales/pages/SaleDetailPage').then(module => ({ default: module.SaleDetailPage })));
 const ThirdPartyPassesPage = lazy(() => import('../modules/sales/pages/ThirdPartyPassesPage').then(module => ({ default: module.ThirdPartyPassesPage })));
 const WarrantiesPage = lazy(() => import('../modules/sales/pages/WarrantiesPage').then(module => ({ default: module.WarrantiesPage })));
+const WarrantyDocumentPage = lazy(() => import('../modules/sales/pages/WarrantyDocumentPage').then(module => ({ default: module.WarrantyDocumentPage })));
+const CreditNoteDetailPage = lazy(() => import('../modules/sales/pages/CreditNoteDetailPage').then(module => ({ default: module.CreditNoteDetailPage })));
 import { SALES_MANAGEMENT_ROLES, SALES_REGISTER_ROLES } from '../modules/sales/permissions';
 
 /**
@@ -106,6 +108,8 @@ export function AppRouter() {
           <Route path={ROUTES.salesKits} element={<RoleGuard allowedRoles={SALES_MANAGEMENT_ROLES}><DeferredRoute><GiftKitsPage /></DeferredRoute></RoleGuard>} />
           <Route path={ROUTES.salesPasses} element={<RoleGuard allowedRoles={SALES_MANAGEMENT_ROLES}><DeferredRoute><ThirdPartyPassesPage /></DeferredRoute></RoleGuard>} />
           <Route path={ROUTES.salesWarranties} element={<DeferredRoute><WarrantiesPage /></DeferredRoute>} />
+          <Route path={`${ROUTES.salesWarranties}/:id/act`} element={<DeferredRoute><WarrantyDocumentPage /></DeferredRoute>} />
+          <Route path={`${ROUTES.salesCreditNotes}/:id`} element={<DeferredRoute><CreditNoteDetailPage /></DeferredRoute>} />
           <Route path={`${ROUTES.sales}/:id`} element={<DeferredRoute><SaleDetailPage /></DeferredRoute>} />
           <Route path={ROUTES.profile} element={<DeferredRoute><ProfilePage /></DeferredRoute>} />
           <Route path={ROUTES.locations} element={<DeferredRoute><LocationsPage /></DeferredRoute>} />

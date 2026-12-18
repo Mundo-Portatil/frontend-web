@@ -79,7 +79,7 @@ export function SalesHistoryPage() {
   );
 
   const pageTotalAmount = result.items
-    .filter((s) => s.status === 'EMITIDA')
+    .filter((s) => s.status !== 'ANULADA')
     .reduce((sum, s) => sum + s.totalAmount, 0);
 
   return (
@@ -143,6 +143,7 @@ export function SalesHistoryPage() {
             >
               <option value="">Todos</option>
               <option value="EMITIDA">Emitida</option>
+              <option value="DEVUELTA_PARCIAL">Devuelta parcial</option>
               <option value="ANULADA">Anulada</option>
             </select>
           </label>
@@ -268,8 +269,20 @@ export function SalesHistoryPage() {
                         S/ {sale.totalAmount.toFixed(2)}
                       </td>
                       <td className="px-3 py-2">
-                        <StatusIndicator tone={sale.status === 'EMITIDA' ? 'success' : 'danger'}>
-                          {sale.status === 'EMITIDA' ? 'Emitida' : 'Anulada'}
+                        <StatusIndicator
+                          tone={
+                            sale.status === 'EMITIDA'
+                              ? 'success'
+                              : sale.status === 'DEVUELTA_PARCIAL'
+                                ? 'warning'
+                                : 'danger'
+                          }
+                        >
+                          {sale.status === 'EMITIDA'
+                            ? 'Emitida'
+                            : sale.status === 'DEVUELTA_PARCIAL'
+                              ? 'Devuelta parcial'
+                              : 'Anulada'}
                         </StatusIndicator>
                       </td>
                       <td className="whitespace-nowrap px-3 py-2">

@@ -82,6 +82,15 @@ describe('sales permissions and validation', () => {
     };
     expect(validateSaleDraft(baseDraft({ lines: [passLine], companyId: '' }))).toMatch(/empresa de facturación/);
     expect(validateSaleDraft(baseDraft({ lines: [passLine], companyId: 'comp-1' }))).toBeNull();
+
+    // En modo estricto (strictSingleCompany: true) bloquea mezcla de empresas o facturar con otra empresa
+    expect(validateSaleDraft(mixedWithChoice, true)).toMatch(/mezclar productos de distintas empresas/);
+    expect(
+      validateSaleDraft(baseDraft({ companyId: 'comp-2', lines: [serialLine] }), true),
+    ).toMatch(/debe coincidir con la empresa propietaria/);
+    expect(
+      validateSaleDraft(baseDraft({ companyId: 'comp-1', lines: [serialLine] }), true),
+    ).toBeNull();
   });
 
   it('makes customer document and name optional while validating non-empty DNI/RUC and mixed payment sum', () => {
