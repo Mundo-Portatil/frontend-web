@@ -15,7 +15,10 @@ export function useCreateSale() {
   const locked = useRef(false);
   const session = useRef({ token: getAccessToken(), id: useAuthStore.getState().user?.id });
 
-  async function submit(draft: SaleDraft): Promise<SaleDetail | null> {
+  async function submit(
+    draft: SaleDraft,
+    strictSingleCompany = false,
+  ): Promise<SaleDetail | null> {
     if (locked.current) return null;
     const auth = useAuthStore.getState();
     if (
@@ -32,7 +35,7 @@ export function useCreateSale() {
 
     let input;
     try {
-      input = toCreateSaleInput(draft);
+      input = toCreateSaleInput(draft, strictSingleCompany);
     } catch (cause) {
       setError((cause as Error).message);
       return null;

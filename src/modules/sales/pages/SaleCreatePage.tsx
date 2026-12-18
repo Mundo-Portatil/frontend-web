@@ -30,7 +30,15 @@ function SalePosWorkspace() {
   const navigate = useNavigate();
   const user = useAuthStore((state) => state.user);
   const activeLocation = useLocationStore((state) => state.activeLocation);
-  const { locations, companies, sellers, sellersRestricted, loading, error: loadError } = useSaleBootstrap();
+  const {
+    locations,
+    companies,
+    sellers,
+    sellersRestricted,
+    strictSingleCompany,
+    loading,
+    error: loadError,
+  } = useSaleBootstrap();
   const [draft, dispatch] = useReducer(
     saleDraftReducer,
     emptySaleDraft({
@@ -62,9 +70,15 @@ function SalePosWorkspace() {
   if (loading) return <LoadingState message="Cargando datos de venta…" />;
   if (loadError) return <ErrorState error={loadError} />;
 
+  const ownCompanies = getOwnCompanyIds(draft.lines);
+  const lockedCompanyId =
+    strictSingleCompany && ownCompanies.length >= 1 ? ownCompanies[0] : '';
   const effectiveLocationId = draft.locationId || activeLocation?.id || locations[0]?.id || '';
   const effectiveSellerId = draft.sellerUserId || user?.id || sellers[0]?.id || '';
-  const effectiveCompanyId = resolveDraftCompanyId(draft) || (companies.length === 1 ? companies[0].id : '');
+  const effectiveCompanyId =
+    lockedCompanyId ||
+    resolveDraftCompanyId(draft) ||
+    (companies.length === 1 ? companies[0].id : '');
   const effectiveDocType: CustomerDocType = draft.customerDocType;
   const effectiveDraft = {
     ...draft,
@@ -73,8 +87,6 @@ function SalePosWorkspace() {
     sellerUserId: effectiveSellerId,
     customerDocType: effectiveDocType,
   };
-
-  const ownCompanies = getOwnCompanyIds(effectiveDraft.lines);
   const resolvedCompanyName =
     companies.find((c) => c.id === effectiveCompanyId)?.name ??
     (effectiveDraft.lines.find((line) => line.kind !== 'pass')?.companyName || 'Por definir');
@@ -120,7 +132,7 @@ function SalePosWorkspace() {
 
   function openReview() {
     setValidationError('');
-    const err = validateSaleDraft(effectiveDraft);
+    const err = validateSaleDraft(effectiveDraft, strictSingleCompany);
     if (err) {
       setValidationError(err);
       setErrorFocusTick((n) => n + 1);
@@ -175,6 +187,7 @@ function SalePosWorkspace() {
               ref={companySelectRef}
               className={TEXT_INPUT_CLASS}
               value={effectiveCompanyId}
+              disabled={Boolean(lockedCompanyId)}
               onChange={(event) => dispatch({ type: 'field', patch: { companyId: event.target.value } })}
             >
               <option value="">Selecciona empresa de facturación</option>
@@ -311,6 +324,8 @@ function SalePosWorkspace() {
               locations={locations}
               saleLocationId={effectiveLocationId}
               lines={effectiveDraft.lines}
+              strictSingleCompany={strictSingleCompany}
+              lockedCompanyId={lockedCompanyId}
               onAdd={(line) => {
                 setValidationError('');
                 dispatch({ type: 'addLine', line });
@@ -390,7 +405,7 @@ function SalePosWorkspace() {
           busy={creator.phase === 'submitting'}
           onClose={() => setReviewOpen(false)}
           onConfirm={() => {
-            void creator.submit(effectiveDraft).then((created) => {
+            void creator.submit(effectiveDraft, strictSingleCompany).then((created) => {
               setReviewOpen(false);
               if (created) {
                 navigate(`${ROUTES.sales}/${encodeURIComponent(created.id)}`, {

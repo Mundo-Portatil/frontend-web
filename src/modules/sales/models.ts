@@ -1,11 +1,36 @@
 export type ReceiptType = 'BOLETA' | 'FACTURA' | 'NOTA_VENTA';
-export type SaleStatus = 'EMITIDA' | 'ANULADA';
+export type SaleStatus = 'EMITIDA' | 'DEVUELTA_PARCIAL' | 'ANULADA';
 export type CustomerDocType = 'SIN_DOC' | 'DNI' | 'RUC';
 export type SunatStatus = 'PENDIENTE_ENVIO' | 'NO_APLICA' | 'ACEPTADO_SIMULADO';
 export type PaymentMethod = 'EFECTIVO' | 'TARJETA' | 'TRANSFERENCIA' | 'MIXTO' | 'YAPE' | 'PLIN';
 export type SinglePaymentMethod = Exclude<PaymentMethod, 'MIXTO'>;
-export type WarrantyType = 'DEVOLUCION_DINERO' | 'CAMBIO_EQUIPO';
+
+export type WarrantyType =
+  | 'DEVOLUCION_DINERO'
+  | 'CAMBIO_MISMO_MODELO'
+  | 'CAMBIO_OTRO_MODELO';
+
+export interface SalesConfig {
+  strictSingleCompany: boolean;
+}
+
+export type WarrantyItemDisposition = 'EN_GARANTIA' | 'REINGRESO_STOCK';
 export type WarrantyResolution = 'REINGRESO_STOCK' | 'DE_BAJA';
+export type WarrantyResolutionStatus = 'NO_APLICA' | 'PENDIENTE' | 'REINGRESO_STOCK' | 'DE_BAJA';
+export type CreditNoteReasonCode = 'DEVOLUCION_TOTAL' | 'DEVOLUCION_POR_ITEM';
+export type PendingWarrantyItemSource = 'WARRANTY_RETURN' | 'DIRECT_INVENTORY';
+
+export const WARRANTY_TYPE_LABELS: Record<WarrantyType, string> = {
+  DEVOLUCION_DINERO: 'Devolución de dinero',
+  CAMBIO_MISMO_MODELO: 'Cambio por el mismo modelo',
+  CAMBIO_OTRO_MODELO: 'Cambio por otro modelo',
+};
+
+export const SALE_STATUS_LABELS: Record<SaleStatus, string> = {
+  EMITIDA: 'Emitida',
+  DEVUELTA_PARCIAL: 'Devuelta parcial',
+  ANULADA: 'Anulada',
+};
 
 export interface PaymentBreakdownItem {
   method: SinglePaymentMethod;
@@ -26,6 +51,7 @@ export interface CreateSaleItemInput {
   quantity?: number;
   unitPrice: number;
   isGift?: boolean;
+  referenceUnitValue?: number;
 }
 
 export interface CreateSaleInput {
@@ -40,6 +66,9 @@ export interface CreateSaleInput {
   paymentMethod: PaymentMethod;
   paymentBreakdown?: PaymentBreakdownItem[];
   observation?: string;
+  isFreeTransfer?: boolean;
+  freeTransferLegend?: string;
+  referenceSaleId?: string;
   items: CreateSaleItemInput[];
 }
 
@@ -54,8 +83,11 @@ export interface SaleItem {
   serialNumberSnapshot: string | null;
   unitMeasure: string;
   quantity: number;
+  returnedQuantity?: number;
+  remainingQuantity?: number;
   unitPrice: number;
   subtotal: number;
+  referenceUnitValue?: number | null;
   isGift: boolean;
   isThirdPartyPass: boolean;
   passOriginStore: string | null;
@@ -65,6 +97,32 @@ export interface SaleItem {
   passPaid: boolean;
   passPaidAt: string | null;
   passPaidNotes: string | null;
+}
+
+export interface SaleLinkedWarranty {
+  id: string;
+  code: string;
+  type: WarrantyType;
+  reason: string;
+  refundAmount: number;
+  extraChargedAmount: number;
+  creditNoteId: string | null;
+  creditNoteNumber: string | null;
+  replacementSaleId: string | null;
+  replacementReceiptNumber: string | null;
+  freeTransferSaleId: string | null;
+  freeTransferReceiptNumber: string | null;
+  createdAt: string;
+}
+
+export interface SaleLinkedCreditNote {
+  id: string;
+  creditNoteNumber: string;
+  reasonCode: CreditNoteReasonCode;
+  sunatReasonCode: '06' | '07';
+  reasonDescription: string;
+  totalAmount: number;
+  createdAt: string;
 }
 
 export interface SaleSummary {
@@ -96,6 +154,10 @@ export interface SaleSummary {
   status: SaleStatus;
   sunatStatus: SunatStatus;
   sunatHash: string | null;
+  isFreeTransfer?: boolean;
+  freeTransferLegend?: string | null;
+  referenceSaleId?: string | null;
+  referenceReceiptNumber?: string | null;
   originalSaleId: string | null;
   voidReason: string | null;
   voidedAt: string | null;
@@ -107,6 +169,8 @@ export interface SaleSummary {
 
 export interface SaleDetail extends SaleSummary {
   items: SaleItem[];
+  warranties?: SaleLinkedWarranty[];
+  creditNotes?: SaleLinkedCreditNote[];
 }
 
 export interface SaleListQuery {
@@ -153,6 +217,10 @@ export interface ReceiptResponse {
   paymentCondition: string;
   sellerName: string;
   observation: string | null;
+  isFreeTransfer?: boolean;
+  freeTransferLegend?: string | null;
+  referenceSaleId?: string | null;
+  referenceReceiptNumber?: string | null;
   items: Array<{
     description: string;
     serialNumber: string | null;
@@ -161,6 +229,7 @@ export interface ReceiptResponse {
     unitPrice: number;
     subtotal: number;
     isGift: boolean;
+    referenceUnitValue?: number | null;
   }>;
   taxableAmount: number;
   igvAmount: number;
@@ -212,14 +281,142 @@ export interface PayThirdPartyPassInput {
   passPaidNotes?: string;
 }
 
+export interface CreateWarrantyItemInput {
+  saleItemId: string;
+  quantity: number;
+  disposition: WarrantyItemDisposition;
+  replacementHardwareItemId?: string;
+  replacementLocationId?: string;
+  replacementCompanyId?: string;
+}
+
 export interface CreateWarrantyInput {
   type: WarrantyType;
   originalSaleId: string;
-  returnedHardwareItemId: string;
   reason: string;
   locationId: string;
-  restockSaleItemIds?: string[];
+  items: CreateWarrantyItemInput[];
   replacementSale?: CreateSaleInput;
+}
+
+export interface WarrantyReturnItemRecord {
+  id: string;
+  saleItemId: string;
+  hardwareItemId: string | null;
+  catalogId: string | null;
+  catalogBrand: string | null;
+  catalogModel: string | null;
+  catalogSku: string | null;
+  companyId: string | null;
+  companyName: string | null;
+  descriptionSnapshot: string;
+  serialNumberSnapshot: string | null;
+  quantity: number;
+  unitPriceSnapshot: number;
+  isGift: boolean;
+  isThirdPartyPass: boolean;
+  disposition: WarrantyItemDisposition;
+  resolutionStatus: WarrantyResolutionStatus;
+  resolvedAt: string | null;
+  resolvedByUserId: string | null;
+  resolvedByName: string | null;
+  resolvedLocationId: string | null;
+  resolvedLocationName: string | null;
+  resolutionNotes: string | null;
+  replacementHardwareItemId: string | null;
+  replacementSerialSnapshot: string | null;
+  replacementLocationId: string | null;
+  replacementLocationName: string | null;
+  replacementCompanyId: string | null;
+  replacementCompanyName: string | null;
+  createdAt: string;
+}
+
+export interface CreditNoteSummary {
+  id: string;
+  series: string;
+  correlative: number;
+  creditNoteNumber: string;
+  companyId: string;
+  companyName: string;
+  companyRuc: string;
+  originalSaleId: string;
+  originalReceiptType: ReceiptType;
+  originalReceiptNumber: string;
+  warrantyId: string | null;
+  warrantyCode: string | null;
+  reasonCode: CreditNoteReasonCode;
+  sunatReasonCode: '06' | '07';
+  reasonLabel: string;
+  reasonDescription: string;
+  taxableAmount: number;
+  igvAmount: number;
+  totalAmount: number;
+  sunatStatus: SunatStatus;
+  sunatHash: string | null;
+  issuedByUserId: string;
+  issuedByName: string;
+  createdAt: string;
+}
+
+export interface CreditNoteReceipt {
+  creditNoteId: string;
+  company: {
+    id: string;
+    name: string;
+    ruc: string;
+    address: string;
+    phone: string | null;
+    receiptTerms: string | null;
+  };
+  documentTitle: string;
+  series: string;
+  correlative: number;
+  creditNoteNumber: string;
+  reasonCode: CreditNoteReasonCode;
+  sunatReasonCode: '06' | '07';
+  reasonLabel: string;
+  reasonDescription: string;
+  issuedAt: string;
+  issuedByName: string;
+  warrantyCode: string | null;
+  originalSale: {
+    id: string;
+    receiptType: ReceiptType;
+    receiptNumber: string;
+    issuedAt: string;
+  };
+  customer: {
+    docType: CustomerDocType;
+    docNumber: string | null;
+    name: string;
+    address: string | null;
+  };
+  items: Array<{
+    description: string;
+    serialNumber: string | null;
+    quantity: number;
+    unitMeasure: string;
+    unitPrice: number;
+    subtotal: number;
+  }>;
+  taxableAmount: number;
+  igvAmount: number;
+  totalAmount: number;
+  amountInWords: string;
+  qrPayload: string;
+  consultationUrl: string;
+}
+
+export interface CreditNoteQuery {
+  companyId?: string;
+  originalSaleId?: string;
+  reasonCode?: CreditNoteReasonCode;
+  search?: string;
+  startDate?: string;
+  endDate?: string;
+  page?: number;
+  limit?: number;
 }
 
 export interface WarrantyRecord {
@@ -230,8 +427,13 @@ export interface WarrantyRecord {
   originalReceiptNumber: string;
   replacementSaleId: string | null;
   replacementReceiptNumber: string | null;
-  returnedHardwareItemId: string;
-  returnedSerialNumber: string;
+  creditNoteId: string | null;
+  creditNoteNumber: string | null;
+  creditNoteReasonCode: CreditNoteReasonCode | null;
+  freeTransferSaleId: string | null;
+  freeTransferReceiptNumber: string | null;
+  returnedHardwareItemId: string | null;
+  returnedSerialNumber: string | null;
   reason: string;
   refundAmount: number;
   extraChargedAmount: number;
@@ -240,7 +442,139 @@ export interface WarrantyRecord {
   locationId: string;
   locationName: string;
   createdAt: string;
+  items: WarrantyReturnItemRecord[];
+  creditNote?: CreditNoteSummary | null;
   replacementSale?: SaleDetail | null;
+  freeTransferSale?: SaleDetail | null;
+}
+
+export interface WarrantyActResponse {
+  warrantyId: string;
+  code: string;
+  documentTitle: string;
+  type: WarrantyType;
+  typeLabel: string;
+  issuedAt: string;
+  reason: string;
+  processedByName: string;
+  receptionLocationName: string;
+  company: {
+    id: string;
+    name: string;
+    ruc: string;
+    address: string;
+    phone: string | null;
+  };
+  customer: {
+    docType: CustomerDocType;
+    docNumber: string | null;
+    name: string;
+    address: string | null;
+  };
+  originalSale: {
+    id: string;
+    receiptType: ReceiptType;
+    receiptNumber: string;
+    issuedAt: string;
+    totalAmount: number;
+  };
+  receivedItems: Array<{
+    description: string;
+    serialNumber: string | null;
+    quantity: number;
+    unitPrice: number;
+    isGift: boolean;
+    disposition: WarrantyItemDisposition;
+    dispositionLabel: string;
+  }>;
+  deliveredItems: Array<{
+    description: string;
+    serialNumber: string | null;
+    quantity: number;
+    unitPrice: number;
+    isGift: boolean;
+    referenceUnitValue: number | null;
+    sourceLocationName: string | null;
+  }>;
+  financialSummary: {
+    returnedPaidAmount: number;
+    replacementTotalAmount: number;
+    refundAmount: number;
+    extraChargedAmount: number;
+  };
+  linkedDocuments: {
+    creditNoteId: string | null;
+    creditNoteNumber: string | null;
+    creditNoteReasonCode: CreditNoteReasonCode | null;
+    replacementSaleId: string | null;
+    replacementReceiptNumber: string | null;
+    freeTransferSaleId: string | null;
+    freeTransferReceiptNumber: string | null;
+  };
+}
+
+export interface PendingWarrantyItem {
+  source: PendingWarrantyItemSource;
+  warrantyReturnItemId: string | null;
+  warrantyId: string | null;
+  warrantyCode: string | null;
+  originalSaleId: string | null;
+  originalReceiptNumber: string | null;
+  hardwareItemId: string | null;
+  serialNumber: string | null;
+  catalog: {
+    id: string;
+    sku: string;
+    brand: string;
+    model: string;
+    isSerialized: boolean;
+  } | null;
+  location: {
+    id: string;
+    name: string;
+  } | null;
+  company: {
+    id: string;
+    name: string;
+    ruc: string;
+  } | null;
+  description: string;
+  quantity: number;
+  isGift: boolean;
+  resolutionStatus: 'PENDIENTE' | 'REINGRESO_STOCK' | 'DE_BAJA';
+  resolvedAt: string | null;
+  resolvedByName: string | null;
+  resolvedLocation: {
+    id: string;
+    name: string;
+  } | null;
+  resolutionNotes: string | null;
+  createdAt: string;
+}
+
+export interface PendingWarrantyItemsQuery {
+  resolutionStatus?: 'PENDIENTE' | 'REINGRESO_STOCK' | 'DE_BAJA';
+  locationId?: string;
+  companyId?: string;
+  search?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface ResolvedWarrantyItemResult {
+  source: PendingWarrantyItemSource;
+  warrantyReturnItemId: string | null;
+  hardwareItemId: string | null;
+  serialNumber: string | null;
+  catalogId: string | null;
+  companyId: string | null;
+  locationId: string | null;
+  quantity: number;
+  resolution: WarrantyResolution;
+  resolutionStatus: 'REINGRESO_STOCK' | 'DE_BAJA';
+  hardwareStatus: 'EN_STOCK' | 'DE_BAJA' | null;
+  resolvedAt: string;
+  notes: string;
 }
 
 export interface WarrantyQuery {
