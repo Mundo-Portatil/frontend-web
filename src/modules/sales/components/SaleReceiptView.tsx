@@ -4,6 +4,8 @@ import type { ReceiptResponse } from '../models';
 import { SINGLE_PAYMENT_LABELS } from '../validation';
 
 export function SaleReceiptView({ receipt }: { receipt: ReceiptResponse }) {
+  const isFreeTransfer = Boolean(receipt.isFreeTransfer);
+
   return (
     <article
       aria-label={`Comprobante ${receipt.receiptNumber}`}
@@ -17,11 +19,28 @@ export function SaleReceiptView({ receipt }: { receipt: ReceiptResponse }) {
         <div className="mt-2 rounded border border-slate-300 px-2 py-1">
           <p className="font-bold">{receipt.receiptTitle}</p>
           <p className="text-sm font-bold">{receipt.receiptNumber}</p>
+          {isFreeTransfer && (
+            <p className="mt-0.5 font-bold text-slate-800 print:text-black">
+              OPERACIÓN GRATUITA
+            </p>
+          )}
           {receipt.status === 'ANULADA' && (
             <p className="mt-1 font-bold text-red-700">COMPROBANTE ANULADO</p>
           )}
+          {receipt.status === 'DEVUELTA_PARCIAL' && (
+            <p className="mt-1 font-bold text-amber-800">
+              CON DEVOLUCIÓN PARCIAL
+            </p>
+          )}
         </div>
       </header>
+
+      {isFreeTransfer && (
+        <div className="rounded border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-center font-sans text-[11px] font-bold text-slate-900 print:bg-transparent">
+          {receipt.freeTransferLegend ||
+            'TRANSFERENCIA GRATUITA DE UN BIEN Y/O SERVICIO PRESTADO GRATUITAMENTE'}
+        </div>
+      )}
 
       <section className="space-y-1 border-b border-dashed border-slate-300 pb-3 font-sans text-xs">
         <p><span className="text-slate-500">Fecha:</span> {formatDate(receipt.issuedAt)}</p>
@@ -33,6 +52,12 @@ export function SaleReceiptView({ receipt }: { receipt: ReceiptResponse }) {
           <p><span className="text-slate-500">Dirección:</span> {receipt.customer.address}</p>
         )}
         <p><span className="text-slate-500">Condición:</span> {receipt.paymentCondition}</p>
+        {receipt.referenceReceiptNumber && (
+          <p>
+            <span className="text-slate-500">Comp. referencia:</span>{' '}
+            <span className="font-mono font-semibold">{receipt.referenceReceiptNumber}</span>
+          </p>
+        )}
         <p><span className="text-slate-500">Vendedor:</span> {receipt.sellerName}</p>
         <p><span className="text-slate-500">OBSERVACIÓN:</span> {receipt.observation?.trim() || '—'}</p>
       </section>
@@ -54,7 +79,14 @@ export function SaleReceiptView({ receipt }: { receipt: ReceiptResponse }) {
                   <p className="font-mono text-[10px] text-slate-600">SERIE: {item.serialNumber}</p>
                 )}
                 {item.isGift && (
-                  <p className="text-[10px] font-semibold text-slate-700 print:text-black">BONIFICACIÓN / REGALO</p>
+                  <p className="text-[10px] font-semibold text-slate-700 print:text-black">
+                    BONIFICACIÓN / REGALO
+                  </p>
+                )}
+                {item.referenceUnitValue != null && item.referenceUnitValue > 0 && (
+                  <p className="font-mono text-[10px] text-slate-600">
+                    Val. Ref.: S/ {item.referenceUnitValue.toFixed(2)}
+                  </p>
                 )}
               </td>
               <td className="py-1.5 text-right align-top tabular-nums">
@@ -76,12 +108,16 @@ export function SaleReceiptView({ receipt }: { receipt: ReceiptResponse }) {
 
       <section className="space-y-1 border-t border-dashed border-slate-300 pt-3 font-sans text-[11px] text-slate-700">
         <p className="font-semibold">SON: {receipt.amountInWords}</p>
-        <p>
-          Pago:{' '}
-          {receipt.paymentBreakdown
-            .map((p) => `${SINGLE_PAYMENT_LABELS[p.method] ?? p.method} S/ ${p.amount.toFixed(2)}`)
-            .join(' · ')}
-        </p>
+        {isFreeTransfer ? (
+          <p>Pago: Operación gratuita (Sin cobro al cliente — S/ 0.00)</p>
+        ) : (
+          <p>
+            Pago:{' '}
+            {receipt.paymentBreakdown
+              .map((p) => `${SINGLE_PAYMENT_LABELS[p.method] ?? p.method} S/ ${p.amount.toFixed(2)}`)
+              .join(' · ')}
+          </p>
+        )}
         {receipt.termsAndConditions && (
           <p className="mt-2 whitespace-pre-wrap text-[10px] text-slate-600">
             {receipt.termsAndConditions}

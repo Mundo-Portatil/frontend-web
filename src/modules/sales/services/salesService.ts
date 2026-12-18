@@ -5,8 +5,18 @@ import type {
   ReceiptResponse,
   SaleDetail,
   SaleListQuery,
+  SalesConfig,
   SaleSummary,
 } from '../models';
+
+/** GET /sales/config: active multi-company / strict SUNAT rules flag. */
+export async function getSalesConfig(signal?: AbortSignal): Promise<SalesConfig> {
+  const { data } = await apiClient.get<SalesConfig>('/sales/config', {
+    signal,
+    timeout: 10_000,
+  });
+  return data;
+}
 
 /** POST /sales (ENCARGADO_ALMACEN in UI; backend validates role, stock and single company). */
 export async function createSale(input: CreateSaleInput): Promise<SaleDetail> {

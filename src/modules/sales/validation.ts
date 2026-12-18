@@ -40,7 +40,10 @@ export function resolveDraftCompanyId(draft: Pick<SaleDraft, 'companyId' | 'line
   return ownCompanies.length === 1 ? ownCompanies[0] : '';
 }
 
-export function validateSaleDraft(draft: SaleDraft): string | null {
+export function validateSaleDraft(
+  draft: SaleDraft,
+  strictSingleCompany = false,
+): string | null {
   if (!draft.locationId) return 'Selecciona la sede donde se realiza la venta.';
   if (!draft.sellerUserId) return 'Selecciona el vendedor responsable de la venta.';
 
@@ -54,9 +57,17 @@ export function validateSaleDraft(draft: SaleDraft): string | null {
 
   if (!draft.lines.length) return 'Agrega al menos un producto o pase de terceros a la venta.';
 
+  const ownCompanies = getOwnCompanyIds(draft.lines);
+  if (strictSingleCompany && ownCompanies.length > 1) {
+    return 'En modo de empresa única no puedes mezclar productos de distintas empresas en un mismo comprobante.';
+  }
+
   const resolvedCompanyId = resolveDraftCompanyId(draft);
   if (!resolvedCompanyId) {
     return 'Selecciona la empresa de facturación para emitir el comprobante.';
+  }
+  if (strictSingleCompany && ownCompanies.length === 1 && resolvedCompanyId !== ownCompanies[0]) {
+    return 'La empresa de facturación debe coincidir con la empresa propietaria de los productos.';
   }
 
   for (const line of draft.lines) {
@@ -126,8 +137,11 @@ export function validateSaleDraft(draft: SaleDraft): string | null {
   return null;
 }
 
-export function toCreateSaleInput(draft: SaleDraft): CreateSaleInput {
-  const error = validateSaleDraft(draft);
+export function toCreateSaleInput(
+  draft: SaleDraft,
+  strictSingleCompany = false,
+): CreateSaleInput {
+  const error = validateSaleDraft(draft, strictSingleCompany);
   if (error) throw new Error(error);
 
   const resolvedCompanyId = resolveDraftCompanyId(draft);
