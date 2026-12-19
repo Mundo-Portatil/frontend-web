@@ -238,27 +238,41 @@ function MerchandiseInboundForm() {
               </li>
             ))}
           </ul>
-          {labelError && <Notification kind="error">{labelError}</Notification>}
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <select
-              aria-label="Formato de etiqueta"
-              className={`${TEXT_INPUT_CLASS} w-auto`}
-              value={labelFormat}
-              disabled={printingLabels}
-              onChange={(event) => setLabelFormat(event.target.value as 'dk-1209' | 'dk-11201')}
-            >
-              <option value="dk-1209">DK-1209 · 62 × 29 mm</option>
-              <option value="dk-11201">DK-11201 · 90 × 29 mm</option>
-            </select>
-            <button
-              type="button"
-              className={PRIMARY_BUTTON_CLASS}
-              disabled={printingLabels}
-              onClick={() => void printInboundLabels()}
-            >
-              {printingLabels ? 'Preparando etiquetas…' : 'Imprimir etiquetas'}
-            </button>
-            <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={startAnother}>Registrar otro ingreso</button>
+          <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+            <div>
+              <p className="text-sm font-semibold text-slate-900">
+                Etiquetas de los últimos productos ingresados
+              </p>
+              <p className="text-xs text-slate-600">
+                Desde aquí se imprimirán únicamente las etiquetas de{' '}
+                {intake.result.totalUnits === 1
+                  ? 'la unidad recién registrada en este ingreso'
+                  : `las ${intake.result.totalUnits} unidades recién registradas en este ingreso`}
+                . Elige el tamaño de etiqueta y pulsa «Imprimir etiquetas».
+              </p>
+            </div>
+            {labelError && <Notification kind="error">{labelError}</Notification>}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <select
+                aria-label="Formato de etiqueta"
+                className={`${TEXT_INPUT_CLASS} w-auto`}
+                value={labelFormat}
+                disabled={printingLabels}
+                onChange={(event) => setLabelFormat(event.target.value as 'dk-1209' | 'dk-11201')}
+              >
+                <option value="dk-1209">DK-1209 · 62 × 29 mm</option>
+                <option value="dk-11201">DK-11201 · 90 × 29 mm</option>
+              </select>
+              <button
+                type="button"
+                className={PRIMARY_BUTTON_CLASS}
+                disabled={printingLabels}
+                onClick={() => void printInboundLabels()}
+              >
+                {printingLabels ? 'Preparando etiquetas…' : 'Imprimir etiquetas'}
+              </button>
+              <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={startAnother}>Registrar otro ingreso</button>
+            </div>
           </div>
         </section>
       ) : (
