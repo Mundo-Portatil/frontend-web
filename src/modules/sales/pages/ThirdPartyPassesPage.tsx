@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { ErrorState } from '../../../components/feedback/ErrorState';
+import { FloatingModal } from '../../../components/feedback/FloatingModal';
 import { LoadingState } from '../../../components/feedback/LoadingState';
 import { Can } from '../../../components/guards/Can';
 import { Notification } from '../../../components/notifications/Notification';
@@ -110,47 +111,54 @@ function PassesWorkspace() {
       {feedback && <Notification kind={feedback.kind}>{feedback.message}</Notification>}
 
       {payingItem && (
-        <section className="space-y-3 rounded-xl border border-brand-200 bg-brand-50/40 p-4" aria-label="Registrar pago de pase">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-semibold text-slate-900">
-              Liquidar pase · {payingItem.passBrand} {payingItem.passModel} ({payingItem.passOriginStore})
-            </h2>
-            <span className="text-xs font-medium text-slate-600">
-              Vendido en {payingItem.receiptNumber} a S/ {payingItem.subtotal.toFixed(2)}
-            </span>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label>
-              <span className={LABEL_CLASS}>Costo acordado a pagar (S/)</span>
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                className={TEXT_INPUT_CLASS}
-                value={agreedCost}
-                onChange={(e) => setAgreedCost(e.target.value)}
-                placeholder="Ej. 950.00"
-              />
-            </label>
-            <label>
-              <span className={LABEL_CLASS}>Notas del pago (opcional)</span>
-              <input
-                className={TEXT_INPUT_CLASS}
-                value={paidNotes}
-                onChange={(e) => setPaidNotes(e.target.value)}
-                placeholder="Ej. Pagado por Yape / efectivo"
-              />
-            </label>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={payBusy} className={PRIMARY_BUTTON_CLASS} onClick={() => void confirmPay()}>
-              {payBusy ? 'Guardando…' : 'Confirmar pago'}
-            </button>
-            <button type="button" disabled={payBusy} className={SECONDARY_BUTTON_CLASS} onClick={() => setPayingItem(null)}>
-              Cancelar
-            </button>
-          </div>
-        </section>
+        <FloatingModal
+          ariaLabel="Registrar pago de pase"
+          onClose={() => setPayingItem(null)}
+          busy={payBusy}
+          maxWidthClass="max-w-xl"
+        >
+          <section className="space-y-4" aria-label="Registrar pago de pase">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-semibold text-slate-900">
+                Liquidar pase · {payingItem.passBrand} {payingItem.passModel} ({payingItem.passOriginStore})
+              </h2>
+              <span className="text-xs font-medium text-slate-600">
+                Vendido en {payingItem.receiptNumber} a S/ {payingItem.subtotal.toFixed(2)}
+              </span>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label>
+                <span className={LABEL_CLASS}>Costo acordado a pagar (S/)</span>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  className={TEXT_INPUT_CLASS}
+                  value={agreedCost}
+                  onChange={(e) => setAgreedCost(e.target.value)}
+                  placeholder="Ej. 950.00"
+                />
+              </label>
+              <label>
+                <span className={LABEL_CLASS}>Notas del pago (opcional)</span>
+                <input
+                  className={TEXT_INPUT_CLASS}
+                  value={paidNotes}
+                  onChange={(e) => setPaidNotes(e.target.value)}
+                  placeholder="Ej. Pagado por Yape / efectivo"
+                />
+              </label>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2">
+              <button type="button" disabled={payBusy} className={SECONDARY_BUTTON_CLASS} onClick={() => setPayingItem(null)}>
+                Cancelar
+              </button>
+              <button type="button" disabled={payBusy} className={PRIMARY_BUTTON_CLASS} onClick={() => void confirmPay()}>
+                {payBusy ? 'Guardando…' : 'Confirmar pago'}
+              </button>
+            </div>
+          </section>
+        </FloatingModal>
       )}
 
       <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">

@@ -169,8 +169,7 @@ export function SaleGiftKitPicker({
           const matching =
             (currentCartCompany
               ? resources.stocks.find((row) => row.companyId === currentCartCompany)
-              : undefined) ??
-            (resources.stocks.length === 1 ? resources.stocks[0] : undefined);
+              : undefined) ?? resources.stocks[0];
           nextCompanies[item.catalogId] = matching?.companyId ?? '';
         } else {
           const available = resources.serials.filter((s) => !usedSerialIds.has(s.id));
@@ -469,7 +468,7 @@ export function SaleGiftKitPicker({
 
                         {itemError && <p className="text-xs text-red-700">{itemError}</p>}
 
-                        <div className="grid gap-3 sm:grid-cols-2">
+                        <div>
                           <label className="block">
                             <span className={LABEL_CLASS}>Ubicación de retiro *</span>
                             <select
@@ -482,34 +481,6 @@ export function SaleGiftKitPicker({
                               {locations.map((loc) => (
                                 <option key={loc.id} value={loc.id}>
                                   {loc.id === saleLocationId ? `${loc.name} (sede de venta)` : loc.name}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-
-                          <label className="block">
-                            <span className={LABEL_CLASS}>Empresa de stock</span>
-                            <select
-                              className={TEXT_INPUT_CLASS}
-                              disabled={itemLoading || !stocks.length}
-                              value={selectedComp}
-                              onChange={(event) =>
-                                setQtyCompanyByCatalog((curr) => ({
-                                  ...curr,
-                                  [item.catalogId]: event.target.value,
-                                }))
-                              }
-                            >
-                              <option value="">
-                                {itemLoading
-                                  ? 'Consultando stock…'
-                                  : stocks.length
-                                    ? 'Selecciona empresa'
-                                    : `Sin stock en ${itemLocationName}`}
-                              </option>
-                              {stocks.map((row) => (
-                                <option key={row.companyId} value={row.companyId}>
-                                  {row.companyName ?? 'Empresa'} ({row.quantity} disp.)
                                 </option>
                               ))}
                             </select>
