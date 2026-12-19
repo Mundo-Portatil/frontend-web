@@ -67,6 +67,8 @@ it('selects an existing model, reviews quantity and saves to the resolved centra
   expect(screen.getByRole('heading', { name: 'Confirmar ingreso' })).toHaveFocus();
   await user.dblClick(confirm);
   expect(await screen.findByText('Ingreso registrado correctamente.')).toBeInTheDocument();
+  expect(screen.getByText('Etiquetas de los últimos productos ingresados')).toBeInTheDocument();
+  expect(screen.getByText(/únicamente las etiquetas de las 30 unidades recién registradas en este ingreso/)).toBeInTheDocument();
   expect(receiveInventory).toHaveBeenCalledTimes(1);
   expect(listCompanies).toHaveBeenCalledTimes(1);
   expect(receiveInventory).toHaveBeenCalledWith({ locationId: 'central', items: [{ catalogId: id, quantity: 30, hasSerialNumbers: false, companyId: company.id, purchasePrice: 100 }] });
@@ -220,6 +222,8 @@ it('does not show a redundant creation warning while a new model is being receiv
   expect(screen.queryByText(/ya fue creado|Falta confirmar el ingreso/)).not.toBeInTheDocument();
   await act(async () => finish({ batchId: 'batch', locationId: 'central', locationName: 'Principal', totalItems: 1, totalUnits: 2, results: [{ catalogId: id, catalogSku: 'M170', catalogBrand: 'Lenovo', catalogModel: 'LOQ 15arp10', quantity: 2, hasSerialNumbers: false, serialsCreated: [], totalStockResulting: 2 }], createdAt: '' }));
   expect(await screen.findByText('Ingreso registrado correctamente.')).toBeInTheDocument();
+  expect(screen.getByText('Etiquetas de los últimos productos ingresados')).toBeInTheDocument();
+  expect(screen.getByText(/únicamente las etiquetas de las 2 unidades recién registradas en este ingreso/)).toBeInTheDocument();
 });
 
 it.each(['VENDEDOR', 'TECNICO'] as const)('does not expose or load the admission form for %s', (role) => {

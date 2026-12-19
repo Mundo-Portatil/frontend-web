@@ -227,7 +227,7 @@ export function CompaniesPage() {
           <form onSubmit={submitSearch} className="flex w-full min-w-0 flex-wrap items-end gap-3 lg:w-auto">
             <div className="min-w-48 flex-1">
               <label htmlFor="company-search" className={LABEL_CLASS}>Buscar por razón social o RUC</label>
-              <input id="company-search" type="search" value={searchDraft} onChange={(event) => setSearchDraft(event.target.value)} className={TEXT_INPUT_CLASS} />
+              <input id="company-search" type="search" value={searchDraft} onChange={(event) => { const val = event.target.value; setSearchDraft(val); if (!val.trim() && search) setSearch(''); }} className={TEXT_INPUT_CLASS} />
             </div>
             <button type="submit" className={SECONDARY_BUTTON_CLASS} disabled={isLoading}>Buscar</button>
             {search && <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={() => { setSearchDraft(''); setSearch(''); }}>Limpiar búsqueda</button>}

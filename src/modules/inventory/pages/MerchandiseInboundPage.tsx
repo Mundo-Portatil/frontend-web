@@ -10,6 +10,10 @@ import { CatalogProductPicker } from '../components/CatalogProductPicker';
 import { SerializedUnitEntries } from '../components/SerializedUnitEntries';
 import { getCatalogDisplayName } from '../catalogModels';
 import { intakeModelData, useMerchandiseInbound } from '../hooks/useMerchandiseInbound';
+import { getBatchLabels, getModelLabels } from '../services/barcodeLabelService';
+import { listHardwareUnits } from '../services/hardwareReadService';
+import { asAppError } from '../../../services/api/errors';
+import type { PrintableBarcodeLabel } from '../../../services/printer/labelPdfService';
 
 export function MerchandiseInboundPage() {
   return <Can roles={['ADMIN', 'ENCARGADO_ALMACEN']}><MerchandiseInboundForm /></Can>;
@@ -22,6 +26,9 @@ function MerchandiseInboundForm() {
   const [formKey, setFormKey] = useState(0);
   const [serialError, setSerialError] = useState<string | null>(null);
   const [priceError, setPriceError] = useState<string | null>(null);
+  const [printingLabels, setPrintingLabels] = useState(false);
+  const [labelError, setLabelError] = useState<string | null>(null);
+  const [labelFormat, setLabelFormat] = useState<'dk-1209' | 'dk-11201'>('dk-1209');
   const priceInput = useRef<HTMLInputElement>(null);
   const seriesInputs = useRef<(HTMLInputElement | null)[]>([]);
   const companySelects = useRef<(HTMLSelectElement | null)[]>([]);
@@ -98,9 +105,93 @@ function MerchandiseInboundForm() {
     intake.reset();
     setSerialError(null);
     setPriceError(null);
+    setLabelError(null);
     setMode('existing');
     setEditingNew(true);
     setFormKey((value) => value + 1);
+  }
+
+  async function printInboundLabels() {
+    if (!intake.result || printingLabels) return;
+    setLabelError(null);
+    setPrintingLabels(true);
+    try {
+      const result = intake.result;
+      const fallbackDate = result.createdAt || new Date().toISOString();
+      const printable: PrintableBarcodeLabel[] = [];
+
+      for (const item of result.results) {
+        if (item.hasSerialNumbers && item.serialsCreated.length > 0) {
+          const serialSet = new Set(item.serialsCreated.map((s) => s.trim().toUpperCase()));
+          const unitsPage = await listHardwareUnits({
+            catalogItemId: item.catalogId,
+            locationId: result.locationId,
+            status: 'EN_STOCK',
+            limit: Math.max(100, item.serialsCreated.length),
+          });
+          const matchedUnits = unitsPage.items.filter((unit) => serialSet.has(unit.serialNumber.trim().toUpperCase()));
+          const unitIds = matchedUnits.map((unit) => unit.id);
+          if (unitIds.length > 0) {
+            const batch = await getBatchLabels(unitIds);
+            for (const label of batch) {
+              printable.push({
+                ...label,
+                title: item.catalogBrand.trim() || label.title || 'Producto',
+                reference: item.catalogModel.trim() || undefined,
+                serialNumber: label.barcodeValue,
+                ingressDate: label.entryDate ?? fallbackDate,
+                locationName: label.locationName ?? result.locationName,
+                companyName: label.companyName ?? null,
+              });
+            }
+          } else {
+            for (const serial of item.serialsCreated) {
+              printable.push({
+                barcodeValue: serial,
+                title: item.catalogBrand.trim() || 'Producto',
+                reference: item.catalogModel.trim() || undefined,
+                serialNumber: serial,
+                ingressDate: fallbackDate,
+                locationName: result.locationName,
+              });
+            }
+          }
+        } else if (item.quantity > 0) {
+          const copies = Math.min(item.quantity, 100);
+          const modelLabels = await getModelLabels({
+            catalogId: item.catalogId,
+            copies,
+            locationId: result.locationId,
+          });
+          for (const label of modelLabels) {
+            printable.push({
+              ...label,
+              title: item.catalogBrand.trim() || label.title || 'Producto',
+              reference: item.catalogModel.trim() || undefined,
+              ingressDate: label.entryDate ?? fallbackDate,
+              locationName: label.locationName ?? result.locationName,
+              companyName: label.companyName ?? null,
+            });
+          }
+        }
+      }
+
+      if (!printable.length) {
+        setLabelError('No se encontraron etiquetas para imprimir de este ingreso.');
+        return;
+      }
+
+      const printer = await import('../../../services/printer/labelPdfService');
+      const dimensions = labelFormat === 'dk-11201'
+        ? { widthMm: 90, heightMm: 29 }
+        : { widthMm: 62, heightMm: 29 };
+      const sheets = printer.createLabelsPreviewPages(printable, dimensions);
+      printer.printLabelSheets(sheets);
+    } catch (failure) {
+      setLabelError(failure instanceof Error ? failure.message : asAppError(failure).message);
+    } finally {
+      setPrintingLabels(false);
+    }
   }
 
   return (
@@ -147,7 +238,42 @@ function MerchandiseInboundForm() {
               </li>
             ))}
           </ul>
-          <button type="button" className={PRIMARY_BUTTON_CLASS} onClick={startAnother}>Registrar otro ingreso</button>
+          <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+            <div>
+              <p className="text-sm font-semibold text-slate-900">
+                Etiquetas de los últimos productos ingresados
+              </p>
+              <p className="text-xs text-slate-600">
+                Desde aquí se imprimirán únicamente las etiquetas de{' '}
+                {intake.result.totalUnits === 1
+                  ? 'la unidad recién registrada en este ingreso'
+                  : `las ${intake.result.totalUnits} unidades recién registradas en este ingreso`}
+                . Elige el tamaño de etiqueta y pulsa «Imprimir etiquetas».
+              </p>
+            </div>
+            {labelError && <Notification kind="error">{labelError}</Notification>}
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <select
+                aria-label="Formato de etiqueta"
+                className={`${TEXT_INPUT_CLASS} w-auto`}
+                value={labelFormat}
+                disabled={printingLabels}
+                onChange={(event) => setLabelFormat(event.target.value as 'dk-1209' | 'dk-11201')}
+              >
+                <option value="dk-1209">DK-1209 · 62 × 29 mm</option>
+                <option value="dk-11201">DK-11201 · 90 × 29 mm</option>
+              </select>
+              <button
+                type="button"
+                className={PRIMARY_BUTTON_CLASS}
+                disabled={printingLabels}
+                onClick={() => void printInboundLabels()}
+              >
+                {printingLabels ? 'Preparando etiquetas…' : 'Imprimir etiquetas'}
+              </button>
+              <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={startAnother}>Registrar otro ingreso</button>
+            </div>
+          </div>
         </section>
       ) : (
         <>
