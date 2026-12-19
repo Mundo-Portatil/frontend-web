@@ -214,7 +214,7 @@ function LabelSelection({ model, locationId, locationName }: { model: CatalogIte
     {model.isSerialized ? <fieldset disabled={busy} className="min-w-0 space-y-3">
       <legend className="mb-3 text-sm font-medium text-slate-900">Seleccionar unidades</legend>
       <form onSubmit={(event) => { event.preventDefault(); setSerialSearch(searchDraft.trim()); setPage(1); }} className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-end">
-        <div className="min-w-0 flex-1"><label htmlFor="label-serial-search" className={LABEL_CLASS}>Buscar por número de serie</label><input id="label-serial-search" type="search" value={searchDraft} onChange={(event) => setSearchDraft(event.target.value)} className={TEXT_INPUT_CLASS} placeholder="Escribe o escanea la serie…" autoComplete="off" spellCheck={false} /></div>
+        <div className="min-w-0 flex-1"><label htmlFor="label-serial-search" className={LABEL_CLASS}>Buscar por número de serie</label><input id="label-serial-search" type="search" value={searchDraft} onChange={(event) => { const val = event.target.value; setSearchDraft(val); if (!val.trim() && serialSearch) { setSerialSearch(''); setPage(1); } }} className={TEXT_INPUT_CLASS} placeholder="Escribe o escanea la serie…" autoComplete="off" spellCheck={false} /></div>
         <button type="submit" className={SECONDARY_BUTTON_CLASS}>Buscar serie</button>
         {serialSearch && <button type="button" className={SECONDARY_BUTTON_CLASS} onClick={() => { setSearchDraft(''); setSerialSearch(''); setPage(1); }}>Ver todas las series</button>}
       </form>
