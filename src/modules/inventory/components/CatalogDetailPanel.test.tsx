@@ -113,3 +113,157 @@ it('reuses the confirmed page detail instead of requesting the same product agai
   expect(screen.getByText('Stock total disponible: 3')).toBeInTheDocument();
   expect(getCatalogDetail).not.toHaveBeenCalled();
 });
+
+it('renders header, general info and technical characteristics immediately from previewItem while loading only Stock por ubicación', async () => {
+  let resolveDetail!: (value: CatalogDetail) => void;
+  vi.mocked(getCatalogDetail).mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        resolveDetail = resolve;
+      }),
+  );
+
+  const preview: CatalogItem = {
+    ...item,
+    id: 'lap-preview',
+    name: 'Lenovo LOQ 15IRH8',
+    sku: 'NB-LOQ-15',
+    brand: 'Lenovo',
+    model: 'LOQ 15IRH8',
+    categoryName: 'Laptops Gamer',
+    processor: 'Core i7 13620H',
+    ramCapacity: '16 GB',
+  };
+
+  const user = userEvent.setup();
+  render(
+    <CatalogDetailPanel
+      id={preview.id}
+      previewItem={preview}
+      onClose={vi.fn()}
+    />,
+  );
+
+  // Al instante (antes de responder GET /catalog/:id): cabecera, info general y características técnicas ya visibles
+  expect(screen.getByText('Lenovo LOQ 15IRH8')).toBeInTheDocument();
+  expect(screen.getByText('Código de producto: NB-LOQ-15')).toBeInTheDocument();
+  const general = screen.getByRole('region', { name: 'Información general' });
+  expect(within(general).getByText('Laptops Gamer')).toBeInTheDocument();
+  expect(within(general).getByText('Lenovo')).toBeInTheDocument();
+
+  await user.click(screen.getByText('Características técnicas'));
+  expect(screen.getByText('Core i7 13620H')).toBeVisible();
+
+  // Solo la sección de Stock por ubicación muestra su skeleton/loader sin inventar Stock total disponible: 0
+  expect(screen.getByText('Cargando existencias por ubicación…')).toBeInTheDocument();
+  expect(screen.queryByText('Stock total disponible: 0')).not.toBeInTheDocument();
+  expect(screen.queryByText('Cargando ficha…')).not.toBeInTheDocument();
+
+  resolveDetail({
+    item: preview,
+    categoryName: 'Laptops Gamer',
+    totalStockOverall: 5,
+    stockSummary: [
+      {
+        locationId: 'central',
+        locationName: 'Almacén Central',
+        locationType: 'ALMACEN_CENTRAL',
+        serializedCount: 5,
+        quantityCount: 0,
+        totalAvailable: 5,
+      },
+    ],
+  });
+
+  expect(await screen.findByText('Stock total disponible: 5')).toBeInTheDocument();
+  expect(screen.getByText('Almacén Central')).toBeInTheDocument();
+});
+
+it('ignores stale GET /catalog/:id responses when switching quickly between products', async () => {
+  let resolveFirst!: (value: CatalogDetail) => void;
+  let resolveSecond!: (value: CatalogDetail) => void;
+
+  const firstItem: CatalogItem = {
+    ...item,
+    id: 'prod-1',
+    name: 'Laptop Uno',
+    sku: 'SKU-1',
+    categoryName: 'Laptops',
+    isSerialized: false,
+  };
+  const secondItem: CatalogItem = {
+    ...item,
+    id: 'prod-2',
+    name: 'Mouse Dos',
+    sku: 'SKU-2',
+    categoryName: 'Accesorios',
+    isSerialized: false,
+  };
+
+  vi.mocked(getCatalogDetail)
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFirst = resolve;
+        }),
+    )
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSecond = resolve;
+        }),
+    );
+
+  const { rerender } = render(
+    <CatalogDetailPanel id="prod-1" previewItem={firstItem} onClose={vi.fn()} />,
+  );
+  expect(screen.getByText('Laptop Uno')).toBeInTheDocument();
+
+  // Cambia rápidamente al producto 2 antes de que resuelva el 1
+  rerender(
+    <CatalogDetailPanel id="prod-2" previewItem={secondItem} onClose={vi.fn()} />,
+  );
+  expect(screen.getByText('Mouse Dos')).toBeInTheDocument();
+  expect(screen.getByText('Cargando existencias por ubicación…')).toBeInTheDocument();
+
+  // Llega tarde la respuesta del producto 1 -> debe ignorarse por completo
+  resolveFirst({
+    item: firstItem,
+    categoryName: 'Laptops',
+    totalStockOverall: 99,
+    stockSummary: [
+      {
+        locationId: 'central',
+        locationName: 'Sede Antigua',
+        locationType: 'ALMACEN_CENTRAL',
+        serializedCount: 0,
+        quantityCount: 99,
+        totalAvailable: 99,
+      },
+    ],
+  });
+  await Promise.resolve();
+
+  expect(screen.queryByText('Stock total disponible: 99')).not.toBeInTheDocument();
+  expect(screen.queryByText('Sede Antigua')).not.toBeInTheDocument();
+
+  // Llega la respuesta del producto 2 -> sí se renderiza
+  resolveSecond({
+    item: secondItem,
+    categoryName: 'Accesorios',
+    totalStockOverall: 4,
+    stockSummary: [
+      {
+        locationId: 'puesto-1',
+        locationName: 'Puesto 102',
+        locationType: 'PUESTO',
+        serializedCount: 0,
+        quantityCount: 4,
+        totalAvailable: 4,
+      },
+    ],
+  });
+
+  expect(await screen.findByText('Stock total disponible: 4')).toBeInTheDocument();
+  expect(screen.getByText('Puesto 102')).toBeInTheDocument();
+});

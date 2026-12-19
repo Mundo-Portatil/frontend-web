@@ -123,9 +123,27 @@ export function CatalogPage({ mode = 'manage', searchUnits = false }: CatalogPag
       {unitError && !pendingTerm && !loading && <Notification kind="warning">{unitError}</Notification>}
       {message && <Notification kind="success">{message}</Notification>}
 
-      {selectedId && (
-        <CatalogDetailPanel key={`${selectedId}-${detailRevision}`} id={selectedId} initialDetail={detail?.item.id === selectedId ? detail : undefined} onClose={() => setSelectedId(null)} />
-      )}
+      {selectedId && (() => {
+        const selectedRow = result.items.find((entry) => entry.id === selectedId);
+        const previewItem: CatalogItem | undefined = selectedRow
+          ? {
+              ...selectedRow,
+              categoryName:
+                selectedRow.categoryName ??
+                categories.items.find((c) => c.id === selectedRow.categoryId)?.name ??
+                '',
+            }
+          : undefined;
+        return (
+          <CatalogDetailPanel
+            key={`${selectedId}-${detailRevision}`}
+            id={selectedId}
+            initialDetail={detail?.item.id === selectedId ? detail : undefined}
+            previewItem={previewItem}
+            onClose={() => setSelectedId(null)}
+          />
+        );
+      })()}
 
       <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
