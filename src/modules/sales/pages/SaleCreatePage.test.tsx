@@ -134,8 +134,7 @@ describe('SaleCreatePage', () => {
       </MemoryRouter>,
     );
 
-    await screen.findByLabelText('Nombre o razón social (opcional)');
-    await user.type(screen.getByLabelText('Nombre o razón social (opcional)'), 'Juan Pérez');
+    await screen.findByLabelText('Comprobante *');
 
     await user.type(screen.getByLabelText('Serie o código'), 'SN-100');
     await user.click(screen.getByRole('button', { name: 'Agregar' }));
@@ -178,7 +177,7 @@ describe('SaleCreatePage', () => {
       </MemoryRouter>,
     );
 
-    await screen.findByLabelText('Nombre o razón social (opcional)');
+    await screen.findByLabelText('Comprobante *');
     await user.click(screen.getByRole('button', { name: 'Revisar comprobante' }));
 
     const alerts = await screen.findAllByRole('alert');
@@ -310,8 +309,7 @@ describe('SaleCreatePage', () => {
     const user = userEvent.setup();
     render(<MemoryRouter><SaleCreatePage /></MemoryRouter>);
 
-    await screen.findByLabelText('Nombre o razón social (opcional)');
-    await user.type(screen.getByLabelText('Nombre o razón social (opcional)'), 'María López');
+    await screen.findByLabelText('Comprobante *');
 
     await user.type(screen.getByLabelText('Serie o código'), 'SN-100');
     await user.click(screen.getByRole('button', { name: 'Agregar' }));
@@ -427,7 +425,7 @@ describe('SaleCreatePage', () => {
     const user = userEvent.setup();
     render(<MemoryRouter><SaleCreatePage /></MemoryRouter>);
 
-    await screen.findByLabelText('Nombre o razón social (opcional)');
+    await screen.findByLabelText('Comprobante *');
     await user.click(screen.getByRole('tab', { name: 'Agregar Kit de Regalo' }));
     const kitSection = screen.getByRole('region', { name: 'Agregar kit de regalo' });
 

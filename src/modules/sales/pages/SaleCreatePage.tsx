@@ -22,9 +22,9 @@ import {
 } from '../draftModels';
 import { useCreateSale } from '../hooks/useCreateSale';
 import { useSaleBootstrap } from '../hooks/useSaleResources';
-import type { CustomerDocType, ReceiptType } from '../models';
+import type { ReceiptType } from '../models';
 import { SALES_REGISTER_ROLES } from '../permissions';
-import { CUSTOMER_DOC_LABELS, RECEIPT_TYPE_LABELS, resolveDraftCompanyId, validateSaleDraft } from '../validation';
+import { RECEIPT_TYPE_LABELS, resolveDraftCompanyId, validateSaleDraft } from '../validation';
 
 function SalePosWorkspace() {
   const navigate = useNavigate();
@@ -54,7 +54,6 @@ function SalePosWorkspace() {
   const companySelectRef = useRef<HTMLSelectElement | null>(null);
   const locationSelectRef = useRef<HTMLSelectElement | null>(null);
   const sellerSelectRef = useRef<HTMLSelectElement | null>(null);
-  const docNumberInputRef = useRef<HTMLInputElement | null>(null);
   const creator = useCreateSale();
 
   const activeError =
@@ -79,13 +78,11 @@ function SalePosWorkspace() {
     lockedCompanyId ||
     resolveDraftCompanyId(draft) ||
     (companies.length === 1 ? companies[0].id : '');
-  const effectiveDocType: CustomerDocType = draft.customerDocType;
   const effectiveDraft = {
     ...draft,
     companyId: effectiveCompanyId,
     locationId: effectiveLocationId,
     sellerUserId: effectiveSellerId,
-    customerDocType: effectiveDocType,
   };
   const resolvedCompanyName =
     companies.find((c) => c.id === effectiveCompanyId)?.name ??
@@ -101,15 +98,6 @@ function SalePosWorkspace() {
     }
     if (!effectiveDraft.sellerUserId) {
       sellerSelectRef.current?.focus({ preventScroll: true });
-      return;
-    }
-    const docNumber = effectiveDraft.customerDocNumber.trim();
-    const invalidDoc =
-      Boolean(docNumber) &&
-      ((effectiveDraft.customerDocType === 'DNI' && !/^\d{8}$/.test(docNumber)) ||
-        (effectiveDraft.customerDocType === 'RUC' && !/^\d{11}$/.test(docNumber)));
-    if (invalidDoc) {
-      docNumberInputRef.current?.focus({ preventScroll: true });
       return;
     }
     if (effectiveDraft.lines.length > 0 && !effectiveDraft.companyId) {
@@ -239,52 +227,6 @@ function SalePosWorkspace() {
             </p>
           )}
         </div>
-
-        <label>
-          <span className={LABEL_CLASS}>Tipo doc. cliente (opcional)</span>
-          <select
-            className={TEXT_INPUT_CLASS}
-            value={effectiveDocType}
-            onChange={(event) => dispatch({ type: 'field', patch: { customerDocType: event.target.value as CustomerDocType } })}
-          >
-            {(Object.keys(CUSTOMER_DOC_LABELS) as CustomerDocType[]).map((docType) => (
-              <option key={docType} value={docType}>{CUSTOMER_DOC_LABELS[docType]}</option>
-            ))}
-          </select>
-        </label>
-
-        {effectiveDocType !== 'SIN_DOC' && (
-          <label>
-            <span className={LABEL_CLASS}>Número de {effectiveDocType} (opcional)</span>
-            <input
-              ref={docNumberInputRef}
-              className={TEXT_INPUT_CLASS}
-              maxLength={effectiveDocType === 'RUC' ? 11 : 8}
-              value={effectiveDraft.customerDocNumber}
-              onChange={(event) => dispatch({ type: 'field', patch: { customerDocNumber: event.target.value } })}
-              placeholder={effectiveDocType === 'RUC' ? '11 dígitos' : '8 dígitos'}
-            />
-          </label>
-        )}
-
-        <label className={effectiveDocType === 'SIN_DOC' ? 'sm:col-span-2' : ''}>
-          <span className={LABEL_CLASS}>Nombre o razón social (opcional)</span>
-          <input
-            className={TEXT_INPUT_CLASS}
-            value={effectiveDraft.customerName}
-            onChange={(event) => dispatch({ type: 'field', patch: { customerName: event.target.value } })}
-            placeholder="Ej. Juan Pérez o Empresa S.A.C."
-          />
-        </label>
-
-        <label className={effectiveDocType === 'SIN_DOC' ? '' : 'sm:col-span-2'}>
-          <span className={LABEL_CLASS}>Dirección (opcional)</span>
-          <input
-            className={TEXT_INPUT_CLASS}
-            value={effectiveDraft.customerAddress}
-            onChange={(event) => dispatch({ type: 'field', patch: { customerAddress: event.target.value } })}
-          />
-        </label>
       </section>
 
       <div className="grid min-w-0 gap-5 lg:grid-cols-12">
