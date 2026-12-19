@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { LoadingState } from '../../../components/feedback/LoadingState';
 import { ErrorState } from '../../../components/feedback/ErrorState';
+import { FloatingModal } from '../../../components/feedback/FloatingModal';
 import { asAppError, type AppError } from '../../../services/api/errors';
 import { SECONDARY_BUTTON_CLASS } from '../../../utils/formStyles';
 import { getLocationStockCount, getTotalStockCount, type CatalogDetail } from '../catalogModels';
@@ -38,10 +39,8 @@ export function CatalogDetailPanel({ id, onClose, initialDetail }: { id: string;
   ].filter(([, value]) => typeof value === 'string' && value.trim().length > 0) : [];
 
   return (
-    <section
-      className="min-w-0 rounded-xl border border-brand-200 bg-white p-4 shadow-sm sm:p-5"
-      aria-label="Ficha de producto"
-    >
+    <FloatingModal ariaLabel="Ficha de producto" onClose={onClose} maxWidthClass="max-w-4xl">
+      <section className="min-w-0" aria-label="Ficha de producto">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="text-lg font-semibold text-slate-900">Ficha de producto</h3>
@@ -138,6 +137,7 @@ export function CatalogDetailPanel({ id, onClose, initialDetail }: { id: string;
           {detail.item.isSerialized && <CatalogUnitsPanel catalogId={detail.item.id} locations={detail.stockSummary} />}
         </div>
       )}
-    </section>
+      </section>
+    </FloatingModal>
   );
 }

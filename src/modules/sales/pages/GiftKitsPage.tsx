@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { ErrorState } from '../../../components/feedback/ErrorState';
+import { FloatingModal } from '../../../components/feedback/FloatingModal';
 import { LoadingState } from '../../../components/feedback/LoadingState';
 import { Can } from '../../../components/guards/Can';
 import { Notification } from '../../../components/notifications/Notification';
@@ -147,13 +148,20 @@ export function GiftKitsPage() {
 
       <Can roles={SALES_MANAGEMENT_ROLES}>
         {showForm && (
-          <GiftKitForm
-            key={editing?.id ?? 'new-kit'}
-            kit={editing}
-            onSaved={handleSaved}
-            onBusyChange={setSaving}
-            onCancel={closeForm}
-          />
+          <FloatingModal
+            ariaLabel={editing ? `Editar kit ${editing.name}` : 'Nuevo kit de regalo'}
+            onClose={closeForm}
+            busy={saving}
+            maxWidthClass="max-w-3xl"
+          >
+            <GiftKitForm
+              key={editing?.id ?? 'new-kit'}
+              kit={editing}
+              onSaved={handleSaved}
+              onBusyChange={setSaving}
+              onCancel={closeForm}
+            />
+          </FloatingModal>
         )}
       </Can>
 
@@ -174,7 +182,11 @@ export function GiftKitsPage() {
               type="search"
               className={TEXT_INPUT_CLASS}
               value={searchDraft}
-              onChange={(event) => setSearchDraft(event.target.value)}
+              onChange={(event) => {
+                const val = event.target.value;
+                setSearchDraft(val);
+                if (!val.trim() && search) setSearch('');
+              }}
               placeholder="Nombre del kit, marca, modelo o SKU…"
             />
           </label>

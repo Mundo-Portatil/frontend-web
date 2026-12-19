@@ -6,6 +6,7 @@ import { useRestoreFocus } from '../../../hooks/useRestoreFocus';
 import { Can } from '../../../components/guards/Can';
 import { EmptyState } from '../../../components/feedback/EmptyState';
 import { ErrorState } from '../../../components/feedback/ErrorState';
+import { FloatingModal } from '../../../components/feedback/FloatingModal';
 import { LoadingState } from '../../../components/feedback/LoadingState';
 import { Notification } from '../../../components/notifications/Notification';
 import {
@@ -90,11 +91,13 @@ export function CatalogPage({ mode = 'manage', searchUnits = false }: CatalogPag
       {categories.loading && <LoadingState message="Cargando categorías..." />}
 
       {managing && <Can roles={['ADMIN', 'ENCARGADO_ALMACEN']}>
-        <div
-          id="catalog-create-panel"
-          hidden={!showCreate || categories.loading || Boolean(categories.error)}
-        >
-          {showCreate && editingItem && !categories.loading && !categories.error && (
+        {showCreate && editingItem && !categories.loading && !categories.error && (
+          <FloatingModal
+            ariaLabel={`Editar ${editingItem.name}`}
+            onClose={closeCreate}
+            busy={formBusy}
+            maxWidthClass="max-w-3xl"
+          >
             <CatalogForm
               key={`${editingItem?.id ?? 'new'}-${createKey}`}
               categories={categories.items}
@@ -113,8 +116,8 @@ export function CatalogPage({ mode = 'manage', searchUnits = false }: CatalogPag
                 reload();
               }}
             />
-          )}
-        </div>
+          </FloatingModal>
+        )}
       </Can>}
 
       {unitError && !pendingTerm && !loading && <Notification kind="warning">{unitError}</Notification>}
